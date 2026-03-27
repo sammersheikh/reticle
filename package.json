@@ -12,8 +12,10 @@
   "build": {
     "appId": "com.sammersheikh.screenshot-tool",
     "productName": "Screenshot Tool",
+    "icon": "build/icon.icns",
     "mac": {
       "category": "public.app-category.utilities",
+      "icon": "build/icon.icns",
       "target": "dmg",
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",

@@ -46,30 +46,45 @@ function ensureSaveFolder() {
 }
 
 function createTray() {
-  // Generate a proper PNG buffer for the tray icon (22x22 camera icon)
+  // Generate a minimalist viewfinder tray icon (22x22)
   const iconSize = 22;
   const rawPixels = Buffer.alloc(iconSize * iconSize * 4, 0);
-  for (let y = 0; y < iconSize; y++) {
-    for (let x = 0; x < iconSize; x++) {
-      const idx = (y * iconSize + x) * 4;
-      const inBody = x >= 3 && x <= 18 && y >= 6 && y <= 17;
-      const onBodyEdge = inBody && (x === 3 || x === 18 || y === 6 || y === 17);
-      const cx = 11, cy = 12, r = 3.5;
-      const dist = Math.sqrt((x - cx) ** 2 + (y - cy) ** 2);
-      const onLens = Math.abs(dist - r) < 0.8;
-      const inBump = x >= 8 && x <= 14 && y >= 4 && y <= 6;
-      const onBumpEdge = inBump && (y === 4 || ((x === 8 || x === 14) && y < 6));
+  const cx = 11, cy = 11;
+  const half = 7; // half of viewfinder box
+  const cornerLen = 5;
 
-      if (onBodyEdge || onLens || onBumpEdge) {
-        rawPixels[idx] = 0;       // R
-        rawPixels[idx + 1] = 0;   // G
-        rawPixels[idx + 2] = 0;   // B
-        rawPixels[idx + 3] = 255; // A
-      }
-    }
+  function setPixel(x, y) {
+    if (x < 0 || x >= iconSize || y < 0 || y >= iconSize) return;
+    const idx = (y * iconSize + x) * 4;
+    rawPixels[idx] = 0;
+    rawPixels[idx + 1] = 0;
+    rawPixels[idx + 2] = 0;
+    rawPixels[idx + 3] = 255;
   }
 
-  // Encode raw RGBA pixels as a minimal PNG buffer
+  function drawLineH(x0, x1, y) { for (let x = x0; x <= x1; x++) { setPixel(x, y); setPixel(x, y + 1); } }
+  function drawLineV(x, y0, y1) { for (let y = y0; y <= y1; y++) { setPixel(x, y); setPixel(x + 1, y); } }
+
+  const l = cx - half, r = cx + half, t = cy - half, b = cy + half;
+  // Top-left corner
+  drawLineH(l, l + cornerLen, t);
+  drawLineV(l, t, t + cornerLen);
+  // Top-right corner
+  drawLineH(r - cornerLen, r, t);
+  drawLineV(r - 1, t, t + cornerLen);
+  // Bottom-left corner
+  drawLineH(l, l + cornerLen, b - 1);
+  drawLineV(l, b - cornerLen, b);
+  // Bottom-right corner
+  drawLineH(r - cornerLen, r, b - 1);
+  drawLineV(r - 1, b - cornerLen, b);
+  // Center dot
+  setPixel(cx, cy);
+  setPixel(cx - 1, cy);
+  setPixel(cx + 1, cy);
+  setPixel(cx, cy - 1);
+  setPixel(cx, cy + 1);
+
   const trayIcon = encodePNG(iconSize, iconSize, rawPixels);
   trayIcon.setTemplateImage(true);
 
