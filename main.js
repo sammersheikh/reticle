@@ -308,13 +308,6 @@ function openEditor(imagePath) {
     old.close();
   }
 
-  if (thumbnailWindow) {
-    const old = thumbnailWindow;
-    thumbnailWindow = null;
-    old.removeAllListeners('closed');
-    old.close();
-  }
-
   const primaryDisplay = screen.getPrimaryDisplay();
   const { width: screenW, height: screenH } = primaryDisplay.workAreaSize;
 
@@ -322,6 +315,7 @@ function openEditor(imagePath) {
     width: Math.round(screenW * 0.8),
     height: Math.round(screenH * 0.8),
     center: true,
+    show: false, // Start hidden to avoid flash
     frame: true,
     titleBarStyle: 'hiddenInset',
     webPreferences: {
@@ -335,8 +329,16 @@ function openEditor(imagePath) {
   editorWindow.loadFile('src/editor/editor.html');
 
   editorWindow.webContents.once('did-finish-load', () => {
+    // Show editor and dismiss thumbnail only after content is ready
     if (editorWindow) {
+      editorWindow.show();
       editorWindow.webContents.send('editor-image', imagePath);
+    }
+    if (thumbnailWindow) {
+      const old = thumbnailWindow;
+      thumbnailWindow = null;
+      old.removeAllListeners('closed');
+      old.close();
     }
   });
 
