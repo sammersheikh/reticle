@@ -1,0 +1,128 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background: #1e1e1e;
+  color: #e0e0e0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+#titlebar {
+  -webkit-app-region: drag;
+  padding: 16px 16px 8px;
+  padding-left: 80px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+#content {
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.setting {
+  margin-bottom: 20px;
+}
+
+.setting label {
+  display: block;
+  margin-bottom: 6px;
+  color: #aaa;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.setting-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.setting-row input[type="text"] {
+  flex: 1;
+  background: #2a2a2a;
+  border: 1px solid #444;
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: #ddd;
+  font-size: 13px;
+}
+
+.setting-row input[type="color"] {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 0;
+  background: none;
+}
+
+.setting-row input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+
+.setting-row input[type="color"]::-webkit-color-swatch {
+  border: 1px solid #555;
+  border-radius: 4px;
+}
+
+#color-label {
+  color: #888;
+  font-family: monospace;
+}
+
+.setting-row select {
+  background: #2a2a2a;
+  border: 1px solid #444;
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: #ddd;
+  font-size: 13px;
+}
+
+.setting-row button, #btn-browse {
+  padding: 8px 14px;
+  background: #333;
+  border: 1px solid #444;
+  border-radius: 6px;
+  color: #ddd;
+  cursor: pointer;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.setting-row button:hover {
+  background: #444;
+}
+
+#footer {
+  padding: 12px 16px;
+  border-top: 1px solid #333;
+  display: flex;
+  justify-content: flex-end;
+}
+
+#btn-close {
+  padding: 8px 24px;
+  background: #2563eb;
+  border: none;
+  border-radius: 6px;
+  color: white;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+#btn-close:hover {
+  background: #1d4ed8;
+}

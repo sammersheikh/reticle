@@ -1,0 +1,673 @@
+/* global fabric */
+
+// Load Fabric.js from node_modules via dynamic script tag.
+const fabricScript = document.createElement('script');
+fabricScript.src = '../../node_modules/fabric/dist/fabric.min.js';
+document.head.appendChild(fabricScript);
+
+// Queue image path if IPC arrives before Fabric loads
+let pendingImagePath = null;
+window.api.onEditorImage((imagePath) => {
+  pendingImagePath = imagePath;
+});
+
+fabricScript.onload = () => {
+  initEditor();
+};
+
+function initEditor() {
+  // ── State ──
+  let canvas;
+  let currentTool = 'select';
+  let currentColor = '#ff0000';
+  let strokeWidth = 4;
+  let isFilled = false;
+  let fontSize = 24;
+  let counterValue = 1;
+  let isDrawing = false;
+  let drawStart = null;
+  let tempShape = null;
+  let imageLoaded = false;
+
+  // Undo/Redo — stores {json, canvasWidth, canvasHeight} snapshots
+  let undoStack = [];
+  let redoStack = [];
+  let ignoreHistoryChange = false;
+
+  // ── Canvas Setup ──
+  canvas = new fabric.Canvas('canvas', {
+    selection: true,
+    preserveObjectStacking: true,
+  });
+
+  // Save state for undo (includes canvas dimensions)
+  function saveState() {
+    if (ignoreHistoryChange) return;
+    undoStack.push({
+      json: canvas.toJSON(['selectable', 'evented']),
+      canvasWidth: canvas.getWidth(),
+      canvasHeight: canvas.getHeight(),
+    });
+    redoStack = [];
+    if (undoStack.length > 50) undoStack.shift();
+  }
+
+  function restoreState(state) {
+    ignoreHistoryChange = true;
+    canvas.setWidth(state.canvasWidth);
+    canvas.setHeight(state.canvasHeight);
+    canvas.loadFromJSON(state.json, () => {
+      canvas.renderAll();
+      ignoreHistoryChange = false;
+    });
+  }
+
+  function undo() {
+    if (undoStack.length === 0) return;
+    redoStack.push({
+      json: canvas.toJSON(['selectable', 'evented']),
+      canvasWidth: canvas.getWidth(),
+      canvasHeight: canvas.getHeight(),
+    });
+    restoreState(undoStack.pop());
+  }
+
+  function redo() {
+    if (redoStack.length === 0) return;
+    undoStack.push({
+      json: canvas.toJSON(['selectable', 'evented']),
+      canvasWidth: canvas.getWidth(),
+      canvasHeight: canvas.getHeight(),
+    });
+    restoreState(redoStack.pop());
+  }
+
+  // ── Load Image ──
+  // Handle image path from either the queued IPC message or via getImagePath fallback
+  if (pendingImagePath) {
+    loadImage(pendingImagePath);
+  } else {
+    window.api.getImagePath().then((imgPath) => {
+      if (imgPath && !imageLoaded) loadImage(imgPath);
+    });
+  }
+  // Also listen for any future IPC messages (in case of late delivery)
+  window.api.onEditorImage((imagePath) => {
+    if (!imageLoaded) loadImage(imagePath);
+  });
+
+  function loadImage(imagePath) {
+    if (imageLoaded) return;
+    imageLoaded = true;
+
+    fabric.Image.fromURL(`file://${imagePath}`, (img) => {
+      if (!img || !img.width) {
+        console.error('Failed to load image:', imagePath);
+        imageLoaded = false;
+        return;
+      }
+
+      canvas.setWidth(img.width);
+      canvas.setHeight(img.height);
+      canvas.setBackgroundImage(img, canvas.renderAll.bind(canvas), {
+        originX: 'left',
+        originY: 'top',
+      });
+
+      saveState();
+    });
+  }
+
+  // ── Save state on object modifications (move, resize, rotate) ──
+  canvas.on('object:modified', () => {
+    saveState();
+  });
+
+  // ── Tool Selection ──
+  const toolBtns = document.querySelectorAll('.tool-btn');
+  toolBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setTool(btn.dataset.tool);
+    });
+  });
+
+  function setTool(tool) {
+    currentTool = tool;
+    toolBtns.forEach((b) => b.classList.toggle('active', b.dataset.tool === tool));
+
+    // Reset canvas mode
+    canvas.isDrawingMode = false;
+    canvas.selection = tool === 'select';
+    canvas.defaultCursor = 'default';
+    canvas.hoverCursor = 'default';
+
+    // Toggle option sections visibility
+    const fillSection = document.getElementById('fill-section');
+    const fontSection = document.getElementById('font-section');
+    fillSection.style.display = (tool === 'rect' || tool === 'oval') ? 'flex' : 'none';
+    fontSection.style.display = (tool === 'text') ? 'flex' : 'none';
+
+    if (tool === 'freehand') {
+      canvas.isDrawingMode = true;
+      canvas.freeDrawingBrush.color = currentColor;
+      canvas.freeDrawingBrush.width = strokeWidth;
+    }
+
+    if (tool === 'select') {
+      canvas.forEachObject((obj) => {
+        obj.selectable = true;
+        obj.evented = true;
+      });
+    } else if (tool !== 'freehand') {
+      canvas.discardActiveObject();
+      canvas.forEachObject((obj) => {
+        obj.selectable = false;
+        obj.evented = false;
+      });
+      canvas.defaultCursor = 'crosshair';
+    }
+
+    canvas.renderAll();
+  }
+
+  // ── Color ──
+  document.querySelectorAll('.swatch').forEach((sw) => {
+    sw.addEventListener('click', () => {
+      currentColor = sw.dataset.color;
+      document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
+      sw.classList.add('active');
+      document.getElementById('custom-color').value = currentColor;
+      if (canvas.isDrawingMode) {
+        canvas.freeDrawingBrush.color = currentColor;
+      }
+    });
+  });
+
+  document.getElementById('custom-color').addEventListener('input', (e) => {
+    currentColor = e.target.value;
+    document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
+    if (canvas.isDrawingMode) {
+      canvas.freeDrawingBrush.color = currentColor;
+    }
+  });
+
+  // ── Stroke Width ──
+  document.querySelectorAll('.stroke-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      strokeWidth = parseInt(btn.dataset.width, 10);
+      document.querySelectorAll('.stroke-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      if (canvas.isDrawingMode) {
+        canvas.freeDrawingBrush.width = strokeWidth;
+      }
+    });
+  });
+
+  // ── Fill Toggle ──
+  const fillToggle = document.getElementById('fill-toggle');
+  fillToggle.addEventListener('click', () => {
+    isFilled = !isFilled;
+    fillToggle.textContent = isFilled ? 'Filled' : 'Outlined';
+    fillToggle.classList.toggle('filled', isFilled);
+  });
+
+  // ── Font Size ──
+  document.getElementById('font-size').addEventListener('change', (e) => {
+    fontSize = parseInt(e.target.value, 10);
+  });
+
+  // ── Canvas Mouse Events ──
+  canvas.on('mouse:down', (opt) => {
+    if (currentTool === 'select' || currentTool === 'freehand') return;
+
+    const pointer = canvas.getPointer(opt.e);
+    isDrawing = true;
+    drawStart = { x: pointer.x, y: pointer.y };
+
+    if (currentTool === 'text') {
+      isDrawing = false;
+      placeText(pointer);
+      return;
+    }
+
+    if (currentTool === 'counter') {
+      isDrawing = false;
+      placeCounter(pointer);
+      return;
+    }
+  });
+
+  canvas.on('mouse:move', (opt) => {
+    if (!isDrawing || !drawStart) return;
+
+    const pointer = canvas.getPointer(opt.e);
+
+    if (tempShape) {
+      canvas.remove(tempShape);
+    }
+
+    const shiftKey = opt.e.shiftKey;
+    tempShape = createShape(currentTool, drawStart, pointer, shiftKey);
+
+    if (tempShape) {
+      tempShape.selectable = false;
+      tempShape.evented = false;
+      canvas.add(tempShape);
+      canvas.renderAll();
+    }
+  });
+
+  canvas.on('mouse:up', (opt) => {
+    if (!isDrawing) return;
+    isDrawing = false;
+
+    if (!tempShape && !drawStart) return;
+
+    const pointer = canvas.getPointer(opt.e);
+
+    if (currentTool === 'crop' && drawStart) {
+      applyCrop(drawStart, pointer);
+      if (tempShape) {
+        canvas.remove(tempShape);
+        tempShape = null;
+      }
+      drawStart = null;
+      return;
+    }
+
+    if (currentTool === 'blur' && drawStart) {
+      if (tempShape) canvas.remove(tempShape);
+      applyPixelate(drawStart, pointer);
+      tempShape = null;
+      drawStart = null;
+      return;
+    }
+
+    if (tempShape) {
+      tempShape.selectable = true;
+      tempShape.evented = true;
+      saveState();
+    }
+
+    tempShape = null;
+    drawStart = null;
+  });
+
+  // Save state after freehand path is created
+  canvas.on('path:created', () => {
+    saveState();
+  });
+
+  // ── Shape Creation ──
+  function createShape(tool, start, end, shiftKey) {
+    let width = end.x - start.x;
+    let height = end.y - start.y;
+
+    switch (tool) {
+      case 'arrow':
+        return createArrow(start, end);
+
+      case 'rect': {
+        if (shiftKey) {
+          const size = Math.max(Math.abs(width), Math.abs(height));
+          width = width < 0 ? -size : size;
+          height = height < 0 ? -size : size;
+        }
+        return new fabric.Rect({
+          left: width < 0 ? start.x + width : start.x,
+          top: height < 0 ? start.y + height : start.y,
+          width: Math.abs(width),
+          height: Math.abs(height),
+          fill: isFilled ? currentColor : 'transparent',
+          stroke: currentColor,
+          strokeWidth: strokeWidth,
+          strokeUniform: true,
+        });
+      }
+
+      case 'oval': {
+        if (shiftKey) {
+          const size = Math.max(Math.abs(width), Math.abs(height));
+          width = width < 0 ? -size : size;
+          height = height < 0 ? -size : size;
+        }
+        return new fabric.Ellipse({
+          left: width < 0 ? start.x + width : start.x,
+          top: height < 0 ? start.y + height : start.y,
+          rx: Math.abs(width) / 2,
+          ry: Math.abs(height) / 2,
+          fill: isFilled ? currentColor : 'transparent',
+          stroke: currentColor,
+          strokeWidth: strokeWidth,
+          strokeUniform: true,
+        });
+      }
+
+      case 'line':
+        return new fabric.Line([start.x, start.y, end.x, end.y], {
+          stroke: currentColor,
+          strokeWidth: strokeWidth,
+          strokeUniform: true,
+        });
+
+      case 'highlight':
+        return new fabric.Rect({
+          left: width < 0 ? start.x + width : start.x,
+          top: height < 0 ? start.y + height : start.y,
+          width: Math.abs(width),
+          height: Math.abs(height),
+          fill: 'rgba(255, 255, 0, 0.4)',
+          stroke: null,
+          strokeWidth: 0,
+        });
+
+      case 'blur':
+      case 'crop':
+        // Draw selection rectangle
+        return new fabric.Rect({
+          left: width < 0 ? start.x + width : start.x,
+          top: height < 0 ? start.y + height : start.y,
+          width: Math.abs(width),
+          height: Math.abs(height),
+          fill: tool === 'crop' ? 'rgba(255,255,255,0.2)' : 'rgba(0,100,255,0.2)',
+          stroke: tool === 'crop' ? '#fff' : '#0066ff',
+          strokeWidth: 1,
+          strokeDashArray: [5, 5],
+        });
+
+      default:
+        return null;
+    }
+  }
+
+  // ── Arrow ──
+  function createArrow(start, end) {
+    const headLen = 15;
+    const angle = Math.atan2(end.y - start.y, end.x - start.x);
+
+    const line = new fabric.Line([start.x, start.y, end.x, end.y], {
+      stroke: currentColor,
+      strokeWidth: strokeWidth,
+      strokeUniform: true,
+    });
+
+    const headPoints = [
+      { x: end.x, y: end.y },
+      {
+        x: end.x - headLen * Math.cos(angle - Math.PI / 6),
+        y: end.y - headLen * Math.sin(angle - Math.PI / 6),
+      },
+      {
+        x: end.x - headLen * Math.cos(angle + Math.PI / 6),
+        y: end.y - headLen * Math.sin(angle + Math.PI / 6),
+      },
+    ];
+
+    const head = new fabric.Polygon(headPoints, {
+      fill: currentColor,
+      stroke: currentColor,
+      strokeWidth: 1,
+    });
+
+    return new fabric.Group([line, head], {
+      selectable: true,
+      evented: true,
+    });
+  }
+
+  // ── Text ──
+  function placeText(pointer) {
+    const text = new fabric.IText('Type here', {
+      left: pointer.x,
+      top: pointer.y,
+      fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
+      fontSize: fontSize,
+      fill: currentColor,
+      editable: true,
+      selectable: true,
+      evented: true,
+    });
+
+    // Save state after user finishes editing, not when placeholder is placed
+    text.on('editing:exited', () => {
+      saveState();
+    });
+
+    canvas.add(text);
+    canvas.setActiveObject(text);
+    text.enterEditing();
+    text.selectAll();
+  }
+
+  // ── Counter ──
+  function placeCounter(pointer) {
+    const radius = 16;
+
+    // Pick contrasting text color
+    const hex = currentColor.replace('#', '');
+    const r = parseInt(hex.substr(0, 2), 16);
+    const g = parseInt(hex.substr(2, 2), 16);
+    const b = parseInt(hex.substr(4, 2), 16);
+    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    const textColor = luminance > 0.5 ? '#000000' : '#ffffff';
+
+    const circle = new fabric.Circle({
+      radius: radius,
+      fill: currentColor,
+      originX: 'center',
+      originY: 'center',
+    });
+
+    const number = new fabric.Text(String(counterValue), {
+      fontSize: 16,
+      fill: textColor,
+      fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
+      fontWeight: 'bold',
+      originX: 'center',
+      originY: 'center',
+    });
+
+    const group = new fabric.Group([circle, number], {
+      left: pointer.x - radius,
+      top: pointer.y - radius,
+      selectable: true,
+      evented: true,
+    });
+
+    canvas.add(group);
+    counterValue++;
+    saveState();
+  }
+
+  // ── Pixelate ──
+  // Pixelates from the current canvas rendering (including annotations),
+  // not just the original background image.
+  function applyPixelate(start, end) {
+    const left = Math.round(Math.min(start.x, end.x));
+    const top = Math.round(Math.min(start.y, end.y));
+    const width = Math.round(Math.abs(end.x - start.x));
+    const height = Math.round(Math.abs(end.y - start.y));
+
+    if (width < 5 || height < 5) return;
+
+    // Get the current canvas content (with all annotations) for the selected region
+    canvas.discardActiveObject();
+    canvas.renderAll();
+    const regionDataURL = canvas.toDataURL({
+      format: 'png',
+      left: left,
+      top: top,
+      width: width,
+      height: height,
+    });
+
+    const img = new Image();
+    img.onload = () => {
+      // Pixelate: downscale then upscale
+      const pixelSize = 10;
+      const smallW = Math.max(1, Math.ceil(width / pixelSize));
+      const smallH = Math.max(1, Math.ceil(height / pixelSize));
+
+      const smallCanvas = document.createElement('canvas');
+      smallCanvas.width = smallW;
+      smallCanvas.height = smallH;
+      const smallCtx = smallCanvas.getContext('2d');
+      smallCtx.imageSmoothingEnabled = true;
+      smallCtx.drawImage(img, 0, 0, smallW, smallH);
+
+      // Upscale back
+      const resultCanvas = document.createElement('canvas');
+      resultCanvas.width = width;
+      resultCanvas.height = height;
+      const resultCtx = resultCanvas.getContext('2d');
+      resultCtx.imageSmoothingEnabled = false;
+      resultCtx.drawImage(smallCanvas, 0, 0, width, height);
+
+      const dataURL = resultCanvas.toDataURL('image/png');
+      fabric.Image.fromURL(dataURL, (fabricImg) => {
+        fabricImg.set({
+          left: left,
+          top: top,
+          selectable: true,
+          evented: true,
+        });
+        canvas.add(fabricImg);
+        canvas.renderAll();
+        saveState();
+      });
+    };
+    img.src = regionDataURL;
+  }
+
+  // ── Crop ──
+  function applyCrop(start, end) {
+    const left = Math.round(Math.min(start.x, end.x));
+    const top = Math.round(Math.min(start.y, end.y));
+    const width = Math.round(Math.abs(end.x - start.x));
+    const height = Math.round(Math.abs(end.y - start.y));
+
+    if (width < 10 || height < 10) return;
+
+    // Flatten current canvas to an image
+    const dataURL = canvas.toDataURL({
+      format: 'png',
+      left: left,
+      top: top,
+      width: width,
+      height: height,
+    });
+
+    // Clear canvas and set new dimensions
+    canvas.clear();
+    canvas.setWidth(width);
+    canvas.setHeight(height);
+
+    fabric.Image.fromURL(dataURL, (img) => {
+      if (!img) return;
+      canvas.setBackgroundImage(img, canvas.renderAll.bind(canvas), {
+        originX: 'left',
+        originY: 'top',
+      });
+
+      saveState();
+    });
+  }
+
+  // ── Keyboard Shortcuts ──
+  document.addEventListener('keydown', (e) => {
+    // Don't intercept when editing text
+    const activeObj = canvas.getActiveObject();
+    if (activeObj && activeObj.isEditing) return;
+
+    // Undo/Redo
+    if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      undo();
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'z' && e.shiftKey) {
+      e.preventDefault();
+      redo();
+      return;
+    }
+
+    // Delete selected object
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      e.preventDefault();
+      const active = canvas.getActiveObject();
+      if (active) {
+        if (canvas.getActiveObjects().length > 1) {
+          canvas.getActiveObjects().forEach((obj) => canvas.remove(obj));
+        } else {
+          canvas.remove(active);
+        }
+        canvas.discardActiveObject();
+        canvas.renderAll();
+        saveState();
+      }
+      return;
+    }
+
+    // Tool shortcuts (only bare key, no modifier)
+    if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+      const shortcuts = {
+        v: 'select',
+        a: 'arrow',
+        r: 'rect',
+        o: 'oval',
+        l: 'line',
+        p: 'freehand',
+        t: 'text',
+        h: 'highlight',
+        b: 'blur',
+        n: 'counter',
+        c: 'crop',
+      };
+
+      const tool = shortcuts[e.key.toLowerCase()];
+      if (tool) {
+        e.preventDefault();
+        setTool(tool);
+        return;
+      }
+    }
+
+    // Escape to deselect
+    if (e.key === 'Escape') {
+      canvas.discardActiveObject();
+      canvas.renderAll();
+      setTool('select');
+    }
+  });
+
+  // ── Export / Action Buttons ──
+  function getExportDataURL() {
+    // Deselect everything first to avoid selection handles in export
+    canvas.discardActiveObject();
+    canvas.renderAll();
+    return canvas.toDataURL({ format: 'png', multiplier: 1 });
+  }
+
+  document.getElementById('btn-discard').addEventListener('click', () => {
+    window.api.closeEditor();
+  });
+
+  document.getElementById('btn-save').addEventListener('click', async () => {
+    const dataURL = getExportDataURL();
+    const filePath = await window.api.saveToFile(dataURL);
+    if (filePath) {
+      window.api.closeEditor();
+    }
+  });
+
+  document.getElementById('btn-copy').addEventListener('click', () => {
+    const dataURL = getExportDataURL();
+    window.api.copyImageToClipboard(dataURL);
+    window.api.closeEditor();
+  });
+
+  document.getElementById('btn-save-as').addEventListener('click', async () => {
+    const dataURL = getExportDataURL();
+    await window.api.saveAs(dataURL);
+  });
+}

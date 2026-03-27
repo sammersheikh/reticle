@@ -1,0 +1,32 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('api', {
+  // Thumbnail actions
+  copyToClipboard: (filePath) => ipcRenderer.invoke('copy-to-clipboard', filePath),
+  openEditor: (filePath) => ipcRenderer.invoke('open-editor', filePath),
+  dismissThumbnail: () => ipcRenderer.invoke('dismiss-thumbnail'),
+  startDrag: (filePath) => ipcRenderer.send('start-drag', filePath),
+
+  // Editor actions
+  saveToFile: (dataURL) => ipcRenderer.invoke('save-to-file', dataURL),
+  saveAs: (dataURL) => ipcRenderer.invoke('save-as', dataURL),
+  copyImageToClipboard: (dataURL) => ipcRenderer.invoke('copy-image-to-clipboard', dataURL),
+  closeEditor: () => ipcRenderer.invoke('close-editor'),
+  getImagePath: () => ipcRenderer.invoke('get-image-path'),
+
+  // Preferences
+  getPreferences: () => ipcRenderer.invoke('get-preferences'),
+  setPreference: (key, value) => ipcRenderer.invoke('set-preference', key, value),
+  selectFolder: () => ipcRenderer.invoke('select-folder'),
+  closePreferences: () => ipcRenderer.invoke('close-preferences'),
+
+  // Events from main — each replaces the previous listener to prevent leaks
+  onSetImage: (callback) => {
+    ipcRenderer.removeAllListeners('set-image');
+    ipcRenderer.on('set-image', (_, imgPath) => callback(imgPath));
+  },
+  onEditorImage: (callback) => {
+    ipcRenderer.removeAllListeners('editor-image');
+    ipcRenderer.on('editor-image', (_, imgPath) => callback(imgPath));
+  },
+});

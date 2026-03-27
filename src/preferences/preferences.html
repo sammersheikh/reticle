@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Preferences</title>
+  <link rel="stylesheet" href="preferences.css">
+</head>
+<body>
+  <div id="titlebar">Preferences</div>
+  <div id="content">
+    <div class="setting">
+      <label>Save Folder</label>
+      <div class="setting-row">
+        <input type="text" id="save-folder" readonly>
+        <button id="btn-browse">Browse...</button>
+      </div>
+    </div>
+    <div class="setting">
+      <label>Default Annotation Color</label>
+      <div class="setting-row">
+        <input type="color" id="default-color" value="#ff0000">
+        <span id="color-label">#ff0000</span>
+      </div>
+    </div>
+    <div class="setting">
+      <label>Default Stroke Width</label>
+      <div class="setting-row">
+        <select id="default-stroke">
+          <option value="2">Thin (2px)</option>
+          <option value="4" selected>Medium (4px)</option>
+          <option value="8">Thick (8px)</option>
+        </select>
+      </div>
+    </div>
+    <div class="setting">
+      <label>Default Font Size</label>
+      <div class="setting-row">
+        <select id="default-font-size">
+          <option value="14">14px</option>
+          <option value="18">18px</option>
+          <option value="24" selected>24px</option>
+          <option value="32">32px</option>
+          <option value="48">48px</option>
+        </select>
+      </div>
+    </div>
+  </div>
+  <div id="footer">
+    <button id="btn-close">Done</button>
+  </div>
+  <script src="preferences.js"></script>
+</body>
+</html>

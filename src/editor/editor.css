@@ -1,0 +1,266 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background: #1a1a1a;
+  color: #e0e0e0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  -webkit-app-region: drag;
+}
+
+/* Toolbar */
+#toolbar {
+  background: #252525;
+  border-bottom: 1px solid #333;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  -webkit-app-region: drag;
+  padding-left: 80px; /* space for macOS traffic lights */
+}
+
+.tool-group {
+  display: flex;
+  gap: 2px;
+  -webkit-app-region: no-drag;
+}
+
+.tool-btn {
+  width: 38px;
+  height: 34px;
+  border: none;
+  background: transparent;
+  color: #aaa;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  transition: background 0.1s, color 0.1s;
+  -webkit-app-region: no-drag;
+}
+
+.tool-btn span {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.tool-btn:hover {
+  background: #3a3a3a;
+  color: #ddd;
+}
+
+.tool-btn.active {
+  background: #2563eb;
+  color: white;
+}
+
+/* Options Bar */
+#options-bar {
+  background: #222;
+  border-bottom: 1px solid #333;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding-left: 80px;
+  -webkit-app-region: no-drag;
+}
+
+.option-section {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.option-section label {
+  color: #888;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+#color-swatches {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+
+.swatch:hover {
+  transform: scale(1.15);
+}
+
+.swatch.active {
+  border-color: #fff;
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.3);
+}
+
+#custom-color {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 0;
+  background: none;
+}
+
+#custom-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+#custom-color::-webkit-color-swatch {
+  border: 1px solid #555;
+  border-radius: 4px;
+}
+
+.stroke-btn {
+  padding: 3px 10px;
+  border: 1px solid #444;
+  background: #333;
+  color: #ccc;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 11px;
+  transition: background 0.1s;
+}
+
+.stroke-btn:hover {
+  background: #444;
+}
+
+.stroke-btn.active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: white;
+}
+
+#fill-toggle {
+  padding: 3px 10px;
+  border: 1px solid #444;
+  background: #333;
+  color: #ccc;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+#fill-toggle.filled {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: white;
+}
+
+#fill-section, #font-section {
+  display: none;
+}
+
+#font-size {
+  background: #333;
+  color: #ccc;
+  border: 1px solid #444;
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+
+/* Canvas Container */
+#canvas-container {
+  flex: 1;
+  overflow: auto;
+  background: #111;
+  -webkit-app-region: no-drag;
+}
+
+/* Fabric.js generates a wrapper div.canvas-container — target that for centering + shadow */
+#canvas-container .canvas-container {
+  margin: auto;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+}
+
+/* Action Bar */
+#action-bar {
+  background: #252525;
+  border-top: 1px solid #333;
+  padding: 8px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  -webkit-app-region: no-drag;
+}
+
+.action-left, .action-right {
+  display: flex;
+  gap: 8px;
+}
+
+.action-btn {
+  padding: 7px 16px;
+  border: 1px solid #444;
+  background: #333;
+  color: #ccc;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background 0.15s, transform 0.1s;
+}
+
+.action-btn:hover {
+  background: #444;
+}
+
+.action-btn:active {
+  transform: scale(0.97);
+}
+
+.action-btn.primary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: white;
+}
+
+.action-btn.primary:hover {
+  background: #1d4ed8;
+}
+
+.action-btn.success {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: white;
+}
+
+.action-btn.success:hover {
+  background: #15803d;
+}
+
+.action-btn.danger {
+  color: #f87171;
+  border-color: #552222;
+}
+
+.action-btn.danger:hover {
+  background: #7f1d1d;
+  color: white;
+}
+
