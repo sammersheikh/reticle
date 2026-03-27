@@ -205,10 +205,10 @@ async function doCapture(mode) {
     console.error('Failed to auto-copy screenshot to clipboard:', err);
   }
 
-  showThumbnail(imagePath);
+  showThumbnail(imagePath, true);
 }
 
-function showThumbnail(imagePath) {
+function showThumbnail(imagePath, autoDismiss) {
   // Destroy old thumbnail if it exists, removing the closed listener first
   // to prevent it from clobbering the new window reference
   if (thumbnailWindow) {
@@ -251,6 +251,18 @@ function showThumbnail(imagePath) {
   thumbnailWindow.on('closed', () => {
     thumbnailWindow = null;
   });
+
+  // Auto-dismiss after 3 seconds since screenshot is already on the clipboard
+  if (autoDismiss) {
+    setTimeout(() => {
+      if (thumbnailWindow) {
+        const old = thumbnailWindow;
+        thumbnailWindow = null;
+        old.removeAllListeners('closed');
+        old.close();
+      }
+    }, 3000);
+  }
 }
 
 function openEditor(imagePath) {
