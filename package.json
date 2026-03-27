@@ -3,15 +3,37 @@
   "version": "1.0.0",
   "description": "macOS screenshot annotation tool",
   "main": "main.js",
+  "author": "Sammer Sheikh",
   "scripts": {
     "start": "electron .",
-    "dev": "electron . --dev"
+    "dev": "electron . --dev",
+    "build": "electron-builder --mac"
+  },
+  "build": {
+    "appId": "com.sammersheikh.screenshot-tool",
+    "productName": "Screenshot Tool",
+    "mac": {
+      "category": "public.app-category.utilities",
+      "target": "dmg",
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSScreenCaptureUsageDescription": "Screenshot Tool needs screen recording access to capture screenshots."
+      }
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "node_modules/**/*"
+    ]
   },
   "dependencies": {
     "electron-store": "^6.0.1",
     "fabric": "^5.3.0"
   },
   "devDependencies": {
-    "electron": "^28.0.0"
+    "electron": "^28.0.0",
+    "electron-builder": "^26.8.1"
   }
 }
