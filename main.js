@@ -22,6 +22,7 @@ const store = new Store({
     defaultColor: '#ff0000',
     strokeWidth: 4,
     fontSize: 24,
+    defaultTool: 'select',
   },
 });
 
@@ -191,10 +192,23 @@ async function doCapture(mode) {
   if (!imagePath) return; // User cancelled
 
   currentImagePath = imagePath;
-  showThumbnail(imagePath);
+
+  // Auto-copy to clipboard immediately so the user can paste without interacting with the thumbnail
+  // Read file as buffer to avoid stale filesystem cache issues with createFromPath
+  try {
+    const imageBuffer = fs.readFileSync(imagePath);
+    const image = nativeImage.createFromBuffer(imageBuffer);
+    if (!image.isEmpty()) {
+      clipboard.writeImage(image);
+    }
+  } catch (err) {
+    console.error('Failed to auto-copy screenshot to clipboard:', err);
+  }
+
+  showThumbnail(imagePath, true);
 }
 
-function showThumbnail(imagePath) {
+function showThumbnail(imagePath, autoDismiss) {
   // Destroy old thumbnail if it exists, removing the closed listener first
   // to prevent it from clobbering the new window reference
   if (thumbnailWindow) {
@@ -204,14 +218,17 @@ function showThumbnail(imagePath) {
     old.close();
   }
 
-  const primaryDisplay = screen.getPrimaryDisplay();
-  const { x: waX, y: waY, width: waW, height: waH } = primaryDisplay.workArea;
+  const cursorPoint = screen.getCursorScreenPoint();
+  const activeDisplay = screen.getDisplayNearestPoint(cursorPoint);
+  const { x: waX, y: waY, width: waW, height: waH } = activeDisplay.workArea;
 
+  const thumbW = 280;
+  const thumbH = 200;
   thumbnailWindow = new BrowserWindow({
-    width: 280,
-    height: 200,
-    x: waX + 20,
-    y: waY + waH - 220,
+    width: thumbW,
+    height: thumbH,
+    x: waX + waW - thumbW - 20,
+    y: waY + waH - thumbH - 20,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -237,6 +254,18 @@ function showThumbnail(imagePath) {
   thumbnailWindow.on('closed', () => {
     thumbnailWindow = null;
   });
+
+  // Auto-dismiss after 3 seconds since screenshot is already on the clipboard
+  if (autoDismiss) {
+    setTimeout(() => {
+      if (thumbnailWindow) {
+        const old = thumbnailWindow;
+        thumbnailWindow = null;
+        old.removeAllListeners('closed');
+        old.close();
+      }
+    }, 5000);
+  }
 }
 
 function openEditor(imagePath) {

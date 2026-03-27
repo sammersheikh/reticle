@@ -18,7 +18,7 @@ fabricScript.onload = () => {
 function initEditor() {
   // ── State ──
   let canvas;
-  let currentTool = 'select';
+  let currentTool = 'select'; // overridden by preference after load
   let currentColor = '#ff0000';
   let strokeWidth = 4;
   let isFilled = false;
@@ -82,6 +82,13 @@ function initEditor() {
     restoreState(redoStack.pop());
   }
 
+  // ── Load default tool from preferences ──
+  window.api.getPreferences().then((prefs) => {
+    if (prefs.defaultTool && prefs.defaultTool !== 'select') {
+      setTool(prefs.defaultTool);
+    }
+  });
+
   // ── Load Image ──
   // Handle image path from either the queued IPC message or via getImagePath fallback
   if (pendingImagePath) {
@@ -107,11 +114,21 @@ function initEditor() {
         return;
       }
 
-      canvas.setWidth(img.width);
-      canvas.setHeight(img.height);
+      // Scale image to fit the available canvas container
+      const container = document.getElementById('canvas-container');
+      const maxW = container.clientWidth;
+      const maxH = container.clientHeight;
+      const scale = Math.min(1, maxW / img.width, maxH / img.height);
+      const displayW = Math.round(img.width * scale);
+      const displayH = Math.round(img.height * scale);
+
+      canvas.setWidth(displayW);
+      canvas.setHeight(displayH);
       canvas.setBackgroundImage(img, canvas.renderAll.bind(canvas), {
         originX: 'left',
         originY: 'top',
+        scaleX: scale,
+        scaleY: scale,
       });
 
       saveState();
@@ -639,6 +656,10 @@ function initEditor() {
       setTool('select');
     }
   });
+
+  // ── Undo/Redo Buttons ──
+  document.getElementById('btn-undo').addEventListener('click', () => undo());
+  document.getElementById('btn-redo').addEventListener('click', () => redo());
 
   // ── Export / Action Buttons ──
   function getExportDataURL() {
