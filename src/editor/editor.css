@@ -66,6 +66,12 @@ body {
   color: white;
 }
 
+.tool-separator {
+  margin-left: 8px;
+  padding-left: 10px;
+  border-left: 1px solid #444;
+}
+
 /* Options Bar */
 #options-bar {
   background: #222;

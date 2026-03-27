@@ -22,6 +22,7 @@ const store = new Store({
     defaultColor: '#ff0000',
     strokeWidth: 4,
     fontSize: 24,
+    defaultTool: 'select',
   },
 });
 
@@ -193,9 +194,15 @@ async function doCapture(mode) {
   currentImagePath = imagePath;
 
   // Auto-copy to clipboard immediately so the user can paste without interacting with the thumbnail
-  const image = nativeImage.createFromPath(imagePath);
-  if (!image.isEmpty()) {
-    clipboard.writeImage(image);
+  // Read file as buffer to avoid stale filesystem cache issues with createFromPath
+  try {
+    const imageBuffer = fs.readFileSync(imagePath);
+    const image = nativeImage.createFromBuffer(imageBuffer);
+    if (!image.isEmpty()) {
+      clipboard.writeImage(image);
+    }
+  } catch (err) {
+    console.error('Failed to auto-copy screenshot to clipboard:', err);
   }
 
   showThumbnail(imagePath);

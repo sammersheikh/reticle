@@ -6,6 +6,7 @@ async function init() {
   document.getElementById('color-label').textContent = prefs.defaultColor || '#ff0000';
   document.getElementById('default-stroke').value = String(prefs.strokeWidth || 4);
   document.getElementById('default-font-size').value = String(prefs.fontSize || 24);
+  document.getElementById('default-tool').value = prefs.defaultTool || 'select';
 }
 
 document.getElementById('btn-browse').addEventListener('click', async () => {
@@ -28,6 +29,10 @@ document.getElementById('default-stroke').addEventListener('change', (e) => {
 
 document.getElementById('default-font-size').addEventListener('change', (e) => {
   window.api.setPreference('fontSize', parseInt(e.target.value));
+});
+
+document.getElementById('default-tool').addEventListener('change', (e) => {
+  window.api.setPreference('defaultTool', e.target.value);
 });
 
 document.getElementById('btn-close').addEventListener('click', () => {
