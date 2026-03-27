@@ -1,7 +1,7 @@
 {
-  "name": "screenshot-tool",
+  "name": "reticle",
   "version": "1.0.0",
-  "description": "macOS screenshot annotation tool",
+  "description": "Minimalist screenshot and annotation tool for macOS",
   "main": "main.js",
   "author": "Sammer Sheikh",
   "scripts": {
@@ -10,8 +10,8 @@
     "build": "electron-builder --mac"
   },
   "build": {
-    "appId": "com.sammersheikh.screenshot-tool",
-    "productName": "Screenshot Tool",
+    "appId": "com.reticle.app",
+    "productName": "Reticle",
     "icon": "build/icon.icns",
     "mac": {
       "category": "public.app-category.utilities",
@@ -20,7 +20,7 @@
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
-        "NSScreenCaptureUsageDescription": "Screenshot Tool needs screen recording access to capture screenshots."
+        "NSScreenCaptureUsageDescription": "Reticle needs screen recording access to capture screenshots."
       }
     },
     "files": [

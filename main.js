@@ -89,7 +89,7 @@ function createTray() {
   trayIcon.setTemplateImage(true);
 
   tray = new Tray(trayIcon);
-  tray.setToolTip('Screenshot Tool');
+  tray.setToolTip('Reticle');
 
   const contextMenu = Menu.buildFromTemplate([
     {
