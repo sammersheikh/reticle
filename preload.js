@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('api', {
   setPreference: (key, value) => ipcRenderer.invoke('set-preference', key, value),
   selectFolder: () => ipcRenderer.invoke('select-folder'),
   closePreferences: () => ipcRenderer.invoke('close-preferences'),
+  validateShortcut: (accelerator) => ipcRenderer.invoke('validate-shortcut', accelerator),
 
   // Events from main — each replaces the previous listener to prevent leaks
   onSetImage: (callback) => {

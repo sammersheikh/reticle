@@ -1,3 +1,10 @@
+// Map of shortcut input IDs to store keys
+const shortcutMap = {
+  'shortcut-area': 'shortcutArea',
+  'shortcut-fullscreen': 'shortcutFullscreen',
+  'shortcut-window': 'shortcutWindow',
+};
+
 async function init() {
   const prefs = await window.api.getPreferences();
 
@@ -7,6 +14,12 @@ async function init() {
   document.getElementById('default-stroke').value = String(prefs.strokeWidth || 4);
   document.getElementById('default-font-size').value = String(prefs.fontSize || 24);
   document.getElementById('default-tool').value = prefs.defaultTool || 'select';
+  document.getElementById('auto-save').checked = prefs.autoSave || false;
+
+  // Load shortcut values
+  document.getElementById('shortcut-area').value = prefs.shortcutArea || '';
+  document.getElementById('shortcut-fullscreen').value = prefs.shortcutFullscreen || '';
+  document.getElementById('shortcut-window').value = prefs.shortcutWindow || '';
 }
 
 document.getElementById('btn-browse').addEventListener('click', async () => {
@@ -33,6 +46,92 @@ document.getElementById('default-font-size').addEventListener('change', (e) => {
 
 document.getElementById('default-tool').addEventListener('change', (e) => {
   window.api.setPreference('defaultTool', e.target.value);
+});
+
+document.getElementById('auto-save').addEventListener('change', (e) => {
+  window.api.setPreference('autoSave', e.target.checked);
+});
+
+// Shortcut recording
+let recordingInput = null;
+
+function toAccelerator(e) {
+  const parts = [];
+  if (e.metaKey) parts.push('Command');
+  if (e.ctrlKey) parts.push('Control');
+  if (e.altKey) parts.push('Alt');
+  if (e.shiftKey) parts.push('Shift');
+
+  const key = e.key;
+  // Ignore standalone modifier keys
+  if (['Meta', 'Control', 'Alt', 'Shift'].includes(key)) return null;
+
+  // Map special keys
+  const keyMap = {
+    'ArrowUp': 'Up', 'ArrowDown': 'Down', 'ArrowLeft': 'Left', 'ArrowRight': 'Right',
+    ' ': 'Space', 'Escape': 'Escape', 'Enter': 'Return', 'Backspace': 'Backspace',
+    'Delete': 'Delete', 'Tab': 'Tab',
+  };
+  const mappedKey = keyMap[key] || (key.length === 1 ? key.toUpperCase() : key);
+  parts.push(mappedKey);
+
+  // Require at least one modifier
+  if (parts.length < 2) return null;
+
+  return parts.join('+');
+}
+
+function stopRecording() {
+  if (recordingInput) {
+    recordingInput.classList.remove('recording');
+    const btn = document.querySelector(`[data-target="${recordingInput.id}"]`);
+    if (btn) {
+      btn.classList.remove('recording');
+      btn.textContent = 'Record';
+    }
+    recordingInput = null;
+  }
+}
+
+document.querySelectorAll('.shortcut-record').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const targetId = btn.dataset.target;
+    const input = document.getElementById(targetId);
+
+    if (recordingInput === input) {
+      stopRecording();
+      return;
+    }
+
+    stopRecording();
+    recordingInput = input;
+    input.classList.add('recording');
+    btn.classList.add('recording');
+    btn.textContent = 'Press keys...';
+    input.value = 'Press shortcut...';
+  });
+});
+
+document.addEventListener('keydown', async (e) => {
+  if (!recordingInput) return;
+  e.preventDefault();
+  e.stopPropagation();
+
+  const accel = toAccelerator(e);
+  if (!accel) return; // Just a modifier, keep waiting
+
+  const storeKey = shortcutMap[recordingInput.id];
+  recordingInput.value = accel;
+  stopRecording();
+  window.api.setPreference(storeKey, accel);
+});
+
+// Clicking the input itself also starts recording
+document.querySelectorAll('.shortcut-input').forEach((input) => {
+  input.addEventListener('click', () => {
+    const btn = document.querySelector(`[data-target="${input.id}"]`);
+    if (btn) btn.click();
+  });
 });
 
 document.getElementById('btn-close').addEventListener('click', () => {
