@@ -114,11 +114,21 @@ function initEditor() {
         return;
       }
 
-      canvas.setWidth(img.width);
-      canvas.setHeight(img.height);
+      // Scale image to fit the available canvas container
+      const container = document.getElementById('canvas-container');
+      const maxW = container.clientWidth;
+      const maxH = container.clientHeight;
+      const scale = Math.min(1, maxW / img.width, maxH / img.height);
+      const displayW = Math.round(img.width * scale);
+      const displayH = Math.round(img.height * scale);
+
+      canvas.setWidth(displayW);
+      canvas.setHeight(displayH);
       canvas.setBackgroundImage(img, canvas.renderAll.bind(canvas), {
         originX: 'left',
         originY: 'top',
+        scaleX: scale,
+        scaleY: scale,
       });
 
       saveState();

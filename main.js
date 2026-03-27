@@ -264,7 +264,7 @@ function showThumbnail(imagePath, autoDismiss) {
         old.removeAllListeners('closed');
         old.close();
       }
-    }, 3000);
+    }, 5000);
   }
 }
 
