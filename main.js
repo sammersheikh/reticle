@@ -191,6 +191,13 @@ async function doCapture(mode) {
   if (!imagePath) return; // User cancelled
 
   currentImagePath = imagePath;
+
+  // Auto-copy to clipboard immediately so the user can paste without interacting with the thumbnail
+  const image = nativeImage.createFromPath(imagePath);
+  if (!image.isEmpty()) {
+    clipboard.writeImage(image);
+  }
+
   showThumbnail(imagePath);
 }
 
