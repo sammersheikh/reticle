@@ -218,14 +218,17 @@ function showThumbnail(imagePath, autoDismiss) {
     old.close();
   }
 
-  const primaryDisplay = screen.getPrimaryDisplay();
-  const { x: waX, y: waY, width: waW, height: waH } = primaryDisplay.workArea;
+  const cursorPoint = screen.getCursorScreenPoint();
+  const activeDisplay = screen.getDisplayNearestPoint(cursorPoint);
+  const { x: waX, y: waY, width: waW, height: waH } = activeDisplay.workArea;
 
+  const thumbW = 280;
+  const thumbH = 200;
   thumbnailWindow = new BrowserWindow({
-    width: 280,
-    height: 200,
-    x: waX + 20,
-    y: waY + waH - 220,
+    width: thumbW,
+    height: thumbH,
+    x: waX + waW - thumbW - 20,
+    y: waY + waH - thumbH - 20,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
