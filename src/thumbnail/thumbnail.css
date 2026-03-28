@@ -7,17 +7,23 @@
 body {
   background: transparent;
   overflow: hidden;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
   -webkit-app-region: drag;
+  -webkit-font-smoothing: antialiased;
 }
 
 #container {
   width: 260px;
-  background: #1e1e1e;
+  background: hsl(240 5% 13%);
   border-radius: 10px;
   overflow: hidden;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
   margin: 10px;
+  border: 1px solid hsl(240 4% 20%);
+}
+
+#preview-wrapper {
+  position: relative;
 }
 
 #preview {
@@ -29,10 +35,27 @@ body {
   -webkit-app-region: no-drag;
 }
 
+#queue-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  background: hsl(0 0% 98%);
+  color: hsl(240 5.9% 10%);
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
 #actions {
   display: flex;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   padding: 8px;
   -webkit-app-region: no-drag;
 }
@@ -41,18 +64,19 @@ body {
   width: 36px;
   height: 36px;
   border-radius: 8px;
-  border: none;
-  background: #333;
-  color: #ddd;
+  border: 1px solid hsl(240 4% 20%);
+  background: hsl(240 4% 18%);
+  color: hsl(240 5% 55%);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.15s, transform 0.1s;
+  transition: background 0.15s, color 0.15s, transform 0.1s;
 }
 
 #actions button:hover {
-  background: #4a4a4a;
+  background: hsl(240 4% 25%);
+  color: hsl(0 0% 98%);
   transform: scale(1.05);
 }
 
@@ -61,16 +85,29 @@ body {
 }
 
 #btn-edit:hover {
-  background: #2563eb;
-  color: white;
+  background: hsl(240 4% 25%);
+  border-color: hsl(240 4% 30%);
 }
 
 #btn-copy:hover {
-  background: #16a34a;
-  color: white;
+  background: hsl(142 71% 45% / 0.15);
+  border-color: hsl(142 71% 45% / 0.3);
+  color: hsl(142 71% 45%);
+}
+
+#btn-paste-all {
+  background: hsl(217 91% 60% / 0.15) !important;
+  border-color: hsl(217 91% 60% / 0.3) !important;
+  color: hsl(217 91% 60%) !important;
+}
+
+#btn-paste-all:hover {
+  background: hsl(217 91% 60% / 0.25) !important;
+  color: hsl(217 91% 70%) !important;
 }
 
 #btn-dismiss:hover {
-  background: #dc2626;
-  color: white;
+  background: hsl(0 62.8% 30.6% / 0.15);
+  border-color: hsl(0 62.8% 30.6% / 0.3);
+  color: hsl(0 62.8% 60%);
 }

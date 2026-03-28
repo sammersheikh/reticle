@@ -38,6 +38,7 @@ let thumbnailWindow = null;
 let editorWindow = null;
 let preferencesWindow = null;
 let currentImagePath = null;
+let screenshotQueue = []; // chained screenshots
 
 // Ensure save folder exists
 function ensureSaveFolder() {
@@ -214,9 +215,9 @@ async function doCapture(mode) {
   if (!imagePath) return; // User cancelled
 
   currentImagePath = imagePath;
+  screenshotQueue.push(imagePath);
 
-  // Auto-copy to clipboard immediately so the user can paste without interacting with the thumbnail
-  // Read file as buffer to avoid stale filesystem cache issues with createFromPath
+  // Auto-copy latest to clipboard immediately
   try {
     const imageBuffer = fs.readFileSync(imagePath);
     const image = nativeImage.createFromBuffer(imageBuffer);
@@ -282,7 +283,7 @@ function showThumbnail(imagePath, autoDismiss) {
 
   thumbnailWindow.webContents.once('did-finish-load', () => {
     if (thumbnailWindow) {
-      thumbnailWindow.webContents.send('set-image', imagePath);
+      thumbnailWindow.webContents.send('set-image', imagePath, screenshotQueue.length);
     }
   });
 
@@ -435,6 +436,36 @@ ipcMain.handle('copy-to-clipboard', (_, filePath) => {
 
 ipcMain.handle('open-editor', (_, filePath) => {
   openEditor(filePath);
+});
+
+ipcMain.handle('get-queue-count', () => {
+  return screenshotQueue.length;
+});
+
+ipcMain.handle('copy-all-to-clipboard', () => {
+  // Copy the most recent screenshot to clipboard (macOS clipboard only holds one image)
+  // But write all paths so they can be pasted as files
+  if (screenshotQueue.length === 0) return;
+  if (screenshotQueue.length === 1) {
+    const image = nativeImage.createFromPath(screenshotQueue[0]);
+    if (!image.isEmpty()) clipboard.writeImage(image);
+  } else {
+    // Write as file list — pasteable into Finder, Slack, etc.
+    clipboard.writeBuffer('NSFilenamesPboardType',
+      Buffer.from(
+        '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
+        '<plist version="1.0"><array>' +
+        screenshotQueue.map((p) => `<string>${p}</string>`).join('') +
+        '</array></plist>'
+      )
+    );
+  }
+  screenshotQueue = [];
+});
+
+ipcMain.handle('clear-queue', () => {
+  screenshotQueue = [];
 });
 
 ipcMain.handle('dismiss-thumbnail', () => {
