@@ -32,8 +32,8 @@ document.getElementById('btn-copy').addEventListener('click', () => {
   }
 });
 
-document.getElementById('btn-paste-all').addEventListener('click', () => {
-  window.api.copyAllToClipboard();
+document.getElementById('btn-paste-all').addEventListener('click', async () => {
+  await window.api.copyAllToClipboard();
   window.api.dismissThumbnail();
 });
 

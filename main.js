@@ -296,8 +296,8 @@ function showThumbnail(imagePath, autoDismiss) {
     thumbnailWindow = null;
   });
 
-  // Auto-dismiss after 3 seconds since screenshot is already on the clipboard
-  if (autoDismiss) {
+  // Auto-dismiss after 5 seconds — but only if single screenshot (not chaining)
+  if (autoDismiss && screenshotQueue.length <= 1) {
     setTimeout(() => {
       if (thumbnailWindow) {
         const old = thumbnailWindow;
