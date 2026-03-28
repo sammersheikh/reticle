@@ -40,6 +40,61 @@ function initEditor() {
     preserveObjectStacking: true,
   });
 
+  // ── Customize selection controls (shadcn-inspired) ──
+  fabric.Object.prototype.set({
+    transparentCorners: false,
+    cornerColor: 'hsl(0, 0%, 98%)',
+    cornerStrokeColor: 'hsl(240, 3.7%, 15.9%)',
+    cornerSize: 8,
+    cornerStyle: 'circle',
+    borderColor: 'hsl(240, 5%, 64.9%)',
+    borderScaleFactor: 1.5,
+    borderDashArray: null,
+    padding: 4,
+    rotatingPointOffset: 20,
+  });
+
+  // Custom rotation control icon
+  fabric.Object.prototype.controls.mtr = new fabric.Control({
+    x: 0,
+    y: -0.5,
+    offsetY: -24,
+    cursorStyle: 'grab',
+    actionHandler: fabric.controlsUtils.rotationWithSnapping,
+    actionName: 'rotate',
+    render: function(ctx, left, top, styleOverride, fabricObject) {
+      const size = 16;
+      ctx.save();
+      ctx.translate(left, top);
+      // Draw circle background
+      ctx.beginPath();
+      ctx.arc(0, 0, size / 2, 0, Math.PI * 2);
+      ctx.fillStyle = 'hsl(0, 0%, 98%)';
+      ctx.fill();
+      ctx.strokeStyle = 'hsl(240, 3.7%, 15.9%)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // Draw rotation arrow
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, -Math.PI * 0.8, Math.PI * 0.5);
+      ctx.strokeStyle = 'hsl(240, 5%, 30%)';
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      // Arrowhead
+      const endAngle = Math.PI * 0.5;
+      const ax = Math.cos(endAngle) * 4;
+      const ay = Math.sin(endAngle) * 4;
+      ctx.beginPath();
+      ctx.moveTo(ax + 2, ay - 1);
+      ctx.lineTo(ax, ay);
+      ctx.lineTo(ax - 1, ay - 2.5);
+      ctx.stroke();
+      ctx.restore();
+    },
+    cornerSize: 16,
+  });
+
   // Save state for undo (includes canvas dimensions)
   function saveState() {
     if (ignoreHistoryChange) return;
@@ -178,8 +233,8 @@ function initEditor() {
     } else if (tool !== 'freehand') {
       canvas.discardActiveObject();
       canvas.forEachObject((obj) => {
-        obj.selectable = false;
-        obj.evented = false;
+        obj.selectable = true;
+        obj.evented = true;
       });
       canvas.defaultCursor = 'crosshair';
     }
@@ -236,6 +291,9 @@ function initEditor() {
   // ── Canvas Mouse Events ──
   canvas.on('mouse:down', (opt) => {
     if (currentTool === 'select' || currentTool === 'freehand') return;
+
+    // If clicking on an existing object or its controls, don't start drawing
+    if (opt.target) return;
 
     const pointer = canvas.getPointer(opt.e);
     isDrawing = true;
