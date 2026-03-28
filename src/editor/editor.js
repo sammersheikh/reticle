@@ -33,6 +33,7 @@ function initEditor() {
   let undoStack = [];
   let redoStack = [];
   let ignoreHistoryChange = false;
+  let baseState = null; // initial image load — undo floor
 
   // ── Canvas Setup ──
   canvas = new fabric.Canvas('canvas', {
@@ -118,7 +119,17 @@ function initEditor() {
   }
 
   function undo() {
-    if (undoStack.length === 0) return;
+    if (undoStack.length === 0) {
+      // At the floor — restore to initial image if available
+      if (!baseState) return;
+      redoStack.push({
+        json: canvas.toJSON(['selectable', 'evented']),
+        canvasWidth: canvas.getWidth(),
+        canvasHeight: canvas.getHeight(),
+      });
+      restoreState(baseState);
+      return;
+    }
     redoStack.push({
       json: canvas.toJSON(['selectable', 'evented']),
       canvasWidth: canvas.getWidth(),
@@ -186,7 +197,12 @@ function initEditor() {
         scaleY: scale,
       });
 
-      saveState();
+      // Save as base state (undo floor), not as undoable action
+      baseState = {
+        json: canvas.toJSON(['selectable', 'evented']),
+        canvasWidth: canvas.getWidth(),
+        canvasHeight: canvas.getHeight(),
+      };
     });
   }
 
@@ -245,13 +261,31 @@ function initEditor() {
   // ── Color ──
   function applyColorToSelection() {
     const active = canvas.getActiveObject();
-    if (active && active.type === 'i-text') {
-      if (active.isEditing && active.selectionStart !== active.selectionEnd) {
-        // Change color of selected text range
-        active.setSelectionStyles({ fill: currentColor }, active.selectionStart, active.selectionEnd);
+    if (active) {
+      if (active.type === 'i-text') {
+        if (active.isEditing && active.selectionStart !== active.selectionEnd) {
+          active.setSelectionStyles({ fill: currentColor }, active.selectionStart, active.selectionEnd);
+        } else {
+          active.set('fill', currentColor);
+        }
+      } else if (active.type === 'path' || active.type === 'line') {
+        // Arrows, lines, freehand paths
+        active.set('stroke', currentColor);
+      } else if (active.type === 'rect' || active.type === 'ellipse') {
+        active.set('stroke', currentColor);
+        if (active.fill && active.fill !== 'transparent') {
+          active.set('fill', currentColor);
+        }
+      } else if (active.type === 'group') {
+        // Counter badges, grouped shapes
+        active.getObjects().forEach((obj) => {
+          if (obj.type === 'circle' || obj.type === 'polygon') obj.set('fill', currentColor);
+          if (obj.stroke) obj.set('stroke', currentColor);
+        });
       } else {
-        // Change entire text color
-        active.set('fill', currentColor);
+        // Fallback — try both stroke and fill
+        if (active.stroke) active.set('stroke', currentColor);
+        if (active.fill && active.fill !== 'transparent') active.set('fill', currentColor);
       }
       canvas.renderAll();
       saveState();
