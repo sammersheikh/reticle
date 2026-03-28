@@ -27,6 +27,7 @@ const store = new Store({
     autoSave: false,
     smartNaming: true,
     useAIModel: false,
+    screenshotChaining: true,
     shortcutArea: 'CommandOrControl+Shift+4',
     shortcutFullscreen: 'CommandOrControl+Shift+3',
     shortcutWindow: 'CommandOrControl+Shift+5',
@@ -215,7 +216,11 @@ async function doCapture(mode) {
   if (!imagePath) return; // User cancelled
 
   currentImagePath = imagePath;
-  screenshotQueue.push(imagePath);
+  if (store.get('screenshotChaining')) {
+    screenshotQueue.push(imagePath);
+  } else {
+    screenshotQueue = [imagePath];
+  }
 
   // Auto-copy latest to clipboard immediately
   try {
@@ -489,6 +494,17 @@ ipcMain.on('start-drag', (event, filePath) => {
 
 ipcMain.handle('get-image-path', () => {
   return currentImagePath;
+});
+
+ipcMain.handle('get-queue', () => {
+  return { paths: screenshotQueue, currentIndex: screenshotQueue.indexOf(currentImagePath) };
+});
+
+ipcMain.handle('set-editor-image', (_, imagePath) => {
+  currentImagePath = imagePath;
+  if (editorWindow) {
+    editorWindow.webContents.send('editor-image', imagePath);
+  }
 });
 
 ipcMain.handle('save-to-file', async (_, dataURL) => {

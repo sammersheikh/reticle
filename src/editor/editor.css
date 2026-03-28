@@ -343,3 +343,24 @@ body {
   background: hsl(0 62.8% 30.6% / 0.15);
   color: hsl(0 62.8% 70%);
 }
+
+/* Queue navigation */
+#queue-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 12px;
+}
+
+#queue-nav .action-btn {
+  padding: 6px 8px;
+  min-width: 0;
+}
+
+#queue-indicator {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  font-weight: 500;
+  min-width: 40px;
+  text-align: center;
+}

@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('api', {
   copyImageToClipboard: (dataURL) => ipcRenderer.invoke('copy-image-to-clipboard', dataURL),
   closeEditor: () => ipcRenderer.invoke('close-editor'),
   getImagePath: () => ipcRenderer.invoke('get-image-path'),
+  getQueue: () => ipcRenderer.invoke('get-queue'),
+  setEditorImage: (imagePath) => ipcRenderer.invoke('set-editor-image', imagePath),
 
   // Preferences
   getPreferences: () => ipcRenderer.invoke('get-preferences'),
