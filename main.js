@@ -40,6 +40,7 @@ let editorWindow = null;
 let preferencesWindow = null;
 let currentImagePath = null;
 let screenshotQueue = []; // chained screenshots
+let queueClearTimer = null;
 
 // Ensure save folder exists
 function ensureSaveFolder() {
@@ -221,6 +222,13 @@ async function doCapture(mode) {
   } else {
     screenshotQueue = [imagePath];
   }
+
+  // Auto-clear queue after 1 minute of no new screenshots
+  if (queueClearTimer) clearTimeout(queueClearTimer);
+  queueClearTimer = setTimeout(() => {
+    screenshotQueue = [];
+    queueClearTimer = null;
+  }, 60000);
 
   // Auto-copy latest to clipboard immediately
   try {
