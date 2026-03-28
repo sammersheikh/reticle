@@ -296,8 +296,8 @@ function showThumbnail(imagePath, autoDismiss) {
     thumbnailWindow = null;
   });
 
-  // Auto-dismiss after 5 seconds — but only if single screenshot (not chaining)
-  if (autoDismiss && screenshotQueue.length <= 1) {
+  // Auto-dismiss after 5 seconds — always dismiss, queue persists
+  if (autoDismiss) {
     setTimeout(() => {
       if (thumbnailWindow) {
         const old = thumbnailWindow;
