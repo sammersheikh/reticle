@@ -6,22 +6,22 @@
 }
 
 :root {
-  --background: hsl(240 10% 3.9%);
+  --background: hsl(240 6% 10%);
   --foreground: hsl(0 0% 98%);
-  --card: hsl(240 10% 3.9%);
-  --muted: hsl(240 3.7% 15.9%);
-  --muted-foreground: hsl(240 5% 64.9%);
-  --border: hsl(240 3.7% 15.9%);
-  --input: hsl(240 3.7% 15.9%);
+  --card: hsl(240 5% 13%);
+  --muted: hsl(240 4% 20%);
+  --muted-foreground: hsl(240 5% 55%);
+  --border: hsl(240 4% 20%);
+  --input: hsl(240 4% 16%);
   --primary: hsl(0 0% 98%);
   --primary-foreground: hsl(240 5.9% 10%);
-  --secondary: hsl(240 3.7% 15.9%);
+  --secondary: hsl(240 4% 18%);
   --secondary-foreground: hsl(0 0% 98%);
-  --accent: hsl(240 3.7% 15.9%);
+  --accent: hsl(240 4% 18%);
   --accent-foreground: hsl(0 0% 98%);
   --destructive: hsl(0 62.8% 30.6%);
   --destructive-foreground: hsl(0 0% 98%);
-  --ring: hsl(240 4.9% 83.9%);
+  --ring: hsl(240 5% 50%);
   --radius: 0.5rem;
 }
 
@@ -259,7 +259,7 @@ body {
 #canvas-container {
   flex: 1;
   overflow: auto;
-  background: hsl(240 10% 6%);
+  background: hsl(240 5% 8%);
   -webkit-app-region: no-drag;
 }
 
