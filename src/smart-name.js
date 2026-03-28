@@ -49,24 +49,77 @@ try? handler.perform([request])
 function titleFromOCR(ocrText) {
   if (!ocrText) return null;
 
-  const lines = ocrText.split('\n').filter((l) => l.trim().length > 2);
+  const lines = ocrText.split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.length > 2);
   if (lines.length === 0) return null;
 
-  // Pick the first substantial line (often a window title or heading)
-  let title = lines[0].trim();
+  // Noise patterns to skip — UI chrome, timestamps, generic labels
+  const noise = [
+    /^\d{1,2}:\d{2}/, // timestamps like 5:57 PM
+    /^\d{1,2}\/\d{1,2}\/\d{2,4}/, // dates
+    /^(File|Edit|View|Window|Help|Insert|Format|Tools)$/i, // menu bar items
+    /^(Recents|Shared|Favorites|Locations|Desktop|Documents|Downloads)$/i, // Finder sidebar
+    /^(OK|Cancel|Save|Close|Done|Apply|Submit|Delete|Back|Next)$/i, // buttons
+    /^\d+\s*(KB|MB|GB|bytes?)\s*$/i, // file sizes
+    /^(Today|Yesterday)\s+at/i, // relative dates
+    /^[•·▸▹►▶→←↓↑\-\*\s]+$/, // bullet chars only
+    /^[\d\s.,:;]+$/, // numbers/punctuation only
+    /^\w{1,2}$/, // single/double chars
+  ];
 
-  // Clean up: remove common noise
-  title = title.replace(/^[•·▸▹►▶→←↓↑\-\*\s]+/, '');
-  title = title.replace(/[<>:"/\\|?*]/g, '-');
-  title = title.trim();
-
-  if (title.length < 3) {
-    // Try next line
-    if (lines.length > 1) {
-      title = lines[1].trim().replace(/[<>:"/\\|?*]/g, '-');
-    }
-    if (title.length < 3) return null;
+  function isNoise(line) {
+    return noise.some((re) => re.test(line));
   }
+
+  function cleanLine(line) {
+    let cleaned = line;
+    cleaned = cleaned.replace(/^[•·▸▹►▶→←↓↑\-\*\s]+/, '');
+    cleaned = cleaned.replace(/[<>:"/\\|?*]/g, '-');
+    cleaned = cleaned.trim();
+    return cleaned;
+  }
+
+  // Scoring: prefer lines that look like titles/headings
+  function scoreLine(line, index) {
+    let score = 0;
+    const len = line.length;
+
+    // Ideal title length (10-50 chars)
+    if (len >= 10 && len <= 50) score += 3;
+    else if (len >= 5 && len <= 60) score += 1;
+    else if (len > 80) score -= 2;
+
+    // Contains a dash or pipe — likely "App - Page Title" pattern
+    if (/\s[-–—|]\s/.test(line)) score += 5;
+
+    // Contains common title patterns
+    if (/\.(com|org|net|io|dev|app)\b/i.test(line)) score += 3; // URL-like
+    if (/^[A-Z]/.test(line)) score += 1; // Starts with capital
+
+    // Penalize lines that look like code or terminal output
+    if (/^\s*(const|let|var|function|import|export|if|for|return)\b/.test(line)) score -= 3;
+    if (/[{}();=]/.test(line)) score -= 2;
+    if (/^\$\s/.test(line) || /^>\s/.test(line)) score -= 2; // shell prompts
+    if (/^\d+[→|]/.test(line)) score -= 3; // line numbers
+
+    // Prefer earlier lines (title bars are usually at top)
+    if (index < 3) score += 2;
+    else if (index < 6) score += 1;
+
+    return score;
+  }
+
+  // Filter, clean, score, and pick the best line
+  const candidates = lines
+    .map((line, i) => ({ raw: line, cleaned: cleanLine(line), index: i }))
+    .filter((c) => c.cleaned.length >= 3 && !isNoise(c.raw))
+    .map((c) => ({ ...c, score: scoreLine(c.raw, c.index) }))
+    .sort((a, b) => b.score - a.score);
+
+  if (candidates.length === 0) return null;
+
+  let title = candidates[0].cleaned;
   if (title.length > 60) title = title.substring(0, 57) + '...';
 
   return title;
