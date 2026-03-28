@@ -25,7 +25,9 @@ window.api.onSetImage((filePath, queueCount) => {
 
 document.getElementById('btn-edit').addEventListener('click', () => {
   if (currentFilePath) {
-    window.api.openEditor(currentFilePath);
+    dismissWithAnimation(() => {
+      window.api.openEditor(currentFilePath);
+    });
   }
 });
 
