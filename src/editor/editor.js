@@ -96,16 +96,25 @@ function initEditor() {
     cornerSize: 16,
   });
 
-  // Save state for undo (includes canvas dimensions)
-  function saveState() {
-    if (ignoreHistoryChange) return;
-    undoStack.push({
+  // Save state BEFORE a change — captures what to undo back to
+  let lastState = null;
+
+  function captureCurrentState() {
+    return {
       json: canvas.toJSON(['selectable', 'evented']),
       canvasWidth: canvas.getWidth(),
       canvasHeight: canvas.getHeight(),
-    });
+    };
+  }
+
+  function saveState() {
+    if (ignoreHistoryChange) return;
+    if (lastState) {
+      undoStack.push(lastState);
+      if (undoStack.length > 50) undoStack.shift();
+    }
     redoStack = [];
-    if (undoStack.length > 50) undoStack.shift();
+    lastState = captureCurrentState();
   }
 
   function restoreState(state) {
@@ -120,32 +129,22 @@ function initEditor() {
 
   function undo() {
     if (undoStack.length === 0) {
-      // At the floor — restore to initial image if available
       if (!baseState) return;
-      redoStack.push({
-        json: canvas.toJSON(['selectable', 'evented']),
-        canvasWidth: canvas.getWidth(),
-        canvasHeight: canvas.getHeight(),
-      });
+      redoStack.push(lastState);
+      lastState = baseState;
       restoreState(baseState);
       return;
     }
-    redoStack.push({
-      json: canvas.toJSON(['selectable', 'evented']),
-      canvasWidth: canvas.getWidth(),
-      canvasHeight: canvas.getHeight(),
-    });
-    restoreState(undoStack.pop());
+    redoStack.push(lastState);
+    lastState = undoStack.pop();
+    restoreState(lastState);
   }
 
   function redo() {
     if (redoStack.length === 0) return;
-    undoStack.push({
-      json: canvas.toJSON(['selectable', 'evented']),
-      canvasWidth: canvas.getWidth(),
-      canvasHeight: canvas.getHeight(),
-    });
-    restoreState(redoStack.pop());
+    undoStack.push(lastState);
+    lastState = redoStack.pop();
+    restoreState(lastState);
   }
 
   // ── Load default tool from preferences ──
@@ -197,12 +196,9 @@ function initEditor() {
         scaleY: scale,
       });
 
-      // Save as base state (undo floor), not as undoable action
-      baseState = {
-        json: canvas.toJSON(['selectable', 'evented']),
-        canvasWidth: canvas.getWidth(),
-        canvasHeight: canvas.getHeight(),
-      };
+      // Save as base state (undo floor)
+      baseState = captureCurrentState();
+      lastState = captureCurrentState();
     });
   }
 
