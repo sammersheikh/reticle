@@ -304,14 +304,20 @@ function showThumbnail(imagePath, autoDismiss) {
     thumbnailWindow = null;
   });
 
-  // Auto-dismiss after 5 seconds — always dismiss, queue persists
+  // Auto-dismiss after 5 seconds with fade-out animation
   if (autoDismiss) {
     setTimeout(() => {
       if (thumbnailWindow) {
-        const old = thumbnailWindow;
-        thumbnailWindow = null;
-        old.removeAllListeners('closed');
-        old.close();
+        thumbnailWindow.webContents.send('auto-dismiss');
+        // Close after animation finishes
+        setTimeout(() => {
+          if (thumbnailWindow) {
+            const old = thumbnailWindow;
+            thumbnailWindow = null;
+            old.removeAllListeners('closed');
+            old.close();
+          }
+        }, 250);
       }
     }, 5000);
   }

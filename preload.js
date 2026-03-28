@@ -36,6 +36,10 @@ contextBridge.exposeInMainWorld('api', {
   },
 
   // Events from main — each replaces the previous listener to prevent leaks
+  onAutoDismiss: (callback) => {
+    ipcRenderer.removeAllListeners('auto-dismiss');
+    ipcRenderer.on('auto-dismiss', () => callback());
+  },
   onSetImage: (callback) => {
     ipcRenderer.removeAllListeners('set-image');
     ipcRenderer.on('set-image', (_, imgPath, queueCount) => callback(imgPath, queueCount));

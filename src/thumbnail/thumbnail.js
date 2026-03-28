@@ -1,5 +1,10 @@
 let currentFilePath = null;
 
+// Listen for auto-dismiss from main process
+window.api.onAutoDismiss(() => {
+  document.getElementById('container').classList.add('dismissing');
+});
+
 window.api.onSetImage((filePath, queueCount) => {
   currentFilePath = filePath;
   document.getElementById('preview').src = `file://${filePath}`;
@@ -24,22 +29,31 @@ document.getElementById('btn-edit').addEventListener('click', () => {
   }
 });
 
+function dismissWithAnimation(callback) {
+  const container = document.getElementById('container');
+  container.classList.add('dismissing');
+  container.addEventListener('animationend', () => {
+    if (callback) callback();
+    window.api.dismissThumbnail();
+  }, { once: true });
+}
+
 document.getElementById('btn-copy').addEventListener('click', () => {
   if (currentFilePath) {
     window.api.copyToClipboard(currentFilePath);
     window.api.clearQueue();
-    window.api.dismissThumbnail();
+    dismissWithAnimation();
   }
 });
 
 document.getElementById('btn-paste-all').addEventListener('click', async () => {
   await window.api.copyAllToClipboard();
-  window.api.dismissThumbnail();
+  dismissWithAnimation();
 });
 
 document.getElementById('btn-dismiss').addEventListener('click', () => {
   window.api.clearQueue();
-  window.api.dismissThumbnail();
+  dismissWithAnimation();
 });
 
 // Drag support
