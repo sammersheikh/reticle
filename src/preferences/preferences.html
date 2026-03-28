@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="UTF-8">
-  <title>Preferences</title>
+  <title>Reticle Preferences</title>
   <link rel="stylesheet" href="preferences.css">
 </head>
 <body>
@@ -60,6 +60,37 @@
           <option value="counter">Counter (N)</option>
           <option value="crop">Crop (C)</option>
         </select>
+      </div>
+    </div>
+    <div class="setting">
+      <label>Auto-Save to Folder</label>
+      <div class="setting-row">
+        <label class="toggle-label">
+          <input type="checkbox" id="auto-save">
+          <span>Automatically save screenshots to save folder</span>
+        </label>
+      </div>
+    </div>
+    <div class="section-header">Keyboard Shortcuts</div>
+    <div class="setting">
+      <label>Capture Area</label>
+      <div class="setting-row">
+        <input type="text" class="shortcut-input" id="shortcut-area" readonly placeholder="Click to record...">
+        <button class="shortcut-record" data-target="shortcut-area">Record</button>
+      </div>
+    </div>
+    <div class="setting">
+      <label>Capture Fullscreen</label>
+      <div class="setting-row">
+        <input type="text" class="shortcut-input" id="shortcut-fullscreen" readonly placeholder="Click to record...">
+        <button class="shortcut-record" data-target="shortcut-fullscreen">Record</button>
+      </div>
+    </div>
+    <div class="setting">
+      <label>Capture Window</label>
+      <div class="setting-row">
+        <input type="text" class="shortcut-input" id="shortcut-window" readonly placeholder="Click to record...">
+        <button class="shortcut-record" data-target="shortcut-window">Record</button>
       </div>
     </div>
   </div>

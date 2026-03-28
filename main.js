@@ -23,6 +23,10 @@ const store = new Store({
     strokeWidth: 4,
     fontSize: 24,
     defaultTool: 'select',
+    autoSave: false,
+    shortcutArea: 'CommandOrControl+Shift+4',
+    shortcutFullscreen: 'CommandOrControl+Shift+3',
+    shortcutWindow: 'CommandOrControl+Shift+5',
   },
 });
 
@@ -42,35 +46,50 @@ function ensureSaveFolder() {
 }
 
 function createTray() {
-  // Generate a proper PNG buffer for the tray icon (22x22 camera icon)
+  // Generate a minimalist viewfinder tray icon (22x22)
   const iconSize = 22;
   const rawPixels = Buffer.alloc(iconSize * iconSize * 4, 0);
-  for (let y = 0; y < iconSize; y++) {
-    for (let x = 0; x < iconSize; x++) {
-      const idx = (y * iconSize + x) * 4;
-      const inBody = x >= 3 && x <= 18 && y >= 6 && y <= 17;
-      const onBodyEdge = inBody && (x === 3 || x === 18 || y === 6 || y === 17);
-      const cx = 11, cy = 12, r = 3.5;
-      const dist = Math.sqrt((x - cx) ** 2 + (y - cy) ** 2);
-      const onLens = Math.abs(dist - r) < 0.8;
-      const inBump = x >= 8 && x <= 14 && y >= 4 && y <= 6;
-      const onBumpEdge = inBump && (y === 4 || ((x === 8 || x === 14) && y < 6));
+  const cx = 11, cy = 11;
+  const half = 7; // half of viewfinder box
+  const cornerLen = 5;
 
-      if (onBodyEdge || onLens || onBumpEdge) {
-        rawPixels[idx] = 0;       // R
-        rawPixels[idx + 1] = 0;   // G
-        rawPixels[idx + 2] = 0;   // B
-        rawPixels[idx + 3] = 255; // A
-      }
-    }
+  function setPixel(x, y) {
+    if (x < 0 || x >= iconSize || y < 0 || y >= iconSize) return;
+    const idx = (y * iconSize + x) * 4;
+    rawPixels[idx] = 0;
+    rawPixels[idx + 1] = 0;
+    rawPixels[idx + 2] = 0;
+    rawPixels[idx + 3] = 255;
   }
 
-  // Encode raw RGBA pixels as a minimal PNG buffer
+  function drawLineH(x0, x1, y) { for (let x = x0; x <= x1; x++) { setPixel(x, y); setPixel(x, y + 1); } }
+  function drawLineV(x, y0, y1) { for (let y = y0; y <= y1; y++) { setPixel(x, y); setPixel(x + 1, y); } }
+
+  const l = cx - half, r = cx + half, t = cy - half, b = cy + half;
+  // Top-left corner
+  drawLineH(l, l + cornerLen, t);
+  drawLineV(l, t, t + cornerLen);
+  // Top-right corner
+  drawLineH(r - cornerLen, r, t);
+  drawLineV(r - 1, t, t + cornerLen);
+  // Bottom-left corner
+  drawLineH(l, l + cornerLen, b - 1);
+  drawLineV(l, b - cornerLen, b);
+  // Bottom-right corner
+  drawLineH(r - cornerLen, r, b - 1);
+  drawLineV(r - 1, b - cornerLen, b);
+  // Center dot
+  setPixel(cx, cy);
+  setPixel(cx - 1, cy);
+  setPixel(cx + 1, cy);
+  setPixel(cx, cy - 1);
+  setPixel(cx, cy + 1);
+
   const trayIcon = encodePNG(iconSize, iconSize, rawPixels);
   trayIcon.setTemplateImage(true);
 
   tray = new Tray(trayIcon);
-  tray.setToolTip('Screenshot Tool');
+  tray.setToolTip('Reticle');
 
   const contextMenu = Menu.buildFromTemplate([
     {
@@ -205,6 +224,18 @@ async function doCapture(mode) {
     console.error('Failed to auto-copy screenshot to clipboard:', err);
   }
 
+  // Auto-save to disk if enabled
+  if (store.get('autoSave')) {
+    try {
+      const folder = ensureSaveFolder();
+      const filename = generateFilename();
+      const savePath = path.join(folder, filename);
+      fs.copyFileSync(imagePath, savePath);
+    } catch (err) {
+      console.error('Auto-save failed:', err);
+    }
+  }
+
   showThumbnail(imagePath, true);
 }
 
@@ -277,13 +308,6 @@ function openEditor(imagePath) {
     old.close();
   }
 
-  if (thumbnailWindow) {
-    const old = thumbnailWindow;
-    thumbnailWindow = null;
-    old.removeAllListeners('closed');
-    old.close();
-  }
-
   const primaryDisplay = screen.getPrimaryDisplay();
   const { width: screenW, height: screenH } = primaryDisplay.workAreaSize;
 
@@ -291,6 +315,7 @@ function openEditor(imagePath) {
     width: Math.round(screenW * 0.8),
     height: Math.round(screenH * 0.8),
     center: true,
+    show: false, // Start hidden to avoid flash
     frame: true,
     titleBarStyle: 'hiddenInset',
     webPreferences: {
@@ -304,8 +329,16 @@ function openEditor(imagePath) {
   editorWindow.loadFile('src/editor/editor.html');
 
   editorWindow.webContents.once('did-finish-load', () => {
+    // Show editor and dismiss thumbnail only after content is ready
     if (editorWindow) {
+      editorWindow.show();
       editorWindow.webContents.send('editor-image', imagePath);
+    }
+    if (thumbnailWindow) {
+      const old = thumbnailWindow;
+      thumbnailWindow = null;
+      old.removeAllListeners('closed');
+      old.close();
     }
   });
 
@@ -322,7 +355,7 @@ function openPreferences() {
 
   preferencesWindow = new BrowserWindow({
     width: 480,
-    height: 400,
+    height: 620,
     resizable: false,
     center: true,
     titleBarStyle: 'hiddenInset',
@@ -338,6 +371,36 @@ function openPreferences() {
   preferencesWindow.on('closed', () => {
     preferencesWindow = null;
   });
+}
+
+function registerShortcuts() {
+  globalShortcut.unregisterAll();
+  const shortcuts = [
+    [store.get('shortcutArea'), () => doCapture('area')],
+    [store.get('shortcutFullscreen'), () => doCapture('fullscreen')],
+    [store.get('shortcutWindow'), () => doCapture('window')],
+  ];
+  for (const [accel, handler] of shortcuts) {
+    if (!accel) continue;
+    const ok = globalShortcut.register(accel, handler);
+    if (!ok) {
+      console.warn(`Failed to register global shortcut: ${accel}`);
+    }
+  }
+  // Rebuild tray menu to show updated accelerators
+  if (tray) {
+    const contextMenu = Menu.buildFromTemplate([
+      { label: 'Capture Area', accelerator: store.get('shortcutArea'), click: () => doCapture('area') },
+      { label: 'Capture Fullscreen', accelerator: store.get('shortcutFullscreen'), click: () => doCapture('fullscreen') },
+      { label: 'Capture Window', accelerator: store.get('shortcutWindow'), click: () => doCapture('window') },
+      { type: 'separator' },
+      { label: 'Open Save Folder', click: () => { shell.openPath(ensureSaveFolder()); } },
+      { label: 'Preferences...', click: () => openPreferences() },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() },
+    ]);
+    tray.setContextMenu(contextMenu);
+  }
 }
 
 function generateFilename() {
@@ -424,6 +487,9 @@ ipcMain.handle('get-preferences', () => {
 
 ipcMain.handle('set-preference', (_, key, value) => {
   store.set(key, value);
+  if (key.startsWith('shortcut')) {
+    registerShortcuts();
+  }
 });
 
 ipcMain.handle('select-folder', async () => {
@@ -433,6 +499,20 @@ ipcMain.handle('select-folder', async () => {
   });
   if (result.canceled) return null;
   return result.filePaths[0];
+});
+
+ipcMain.handle('validate-shortcut', (_, accelerator) => {
+  try {
+    // Test by temporarily registering — if it throws, invalid
+    globalShortcut.unregisterAll();
+    const ok = globalShortcut.register(accelerator, () => {});
+    globalShortcut.unregisterAll();
+    registerShortcuts(); // re-register real shortcuts
+    return ok;
+  } catch {
+    registerShortcuts();
+    return false;
+  }
 });
 
 ipcMain.handle('close-preferences', () => {
@@ -452,20 +532,7 @@ app.whenReady().then(() => {
   }
 
   createTray();
-
-  // Register global shortcuts — these override macOS native screenshot shortcuts.
-  // If registration fails (e.g. already taken), log it but continue.
-  const shortcuts = [
-    ['CommandOrControl+Shift+4', () => doCapture('area')],
-    ['CommandOrControl+Shift+3', () => doCapture('fullscreen')],
-    ['CommandOrControl+Shift+5', () => doCapture('window')],
-  ];
-  for (const [accel, handler] of shortcuts) {
-    const ok = globalShortcut.register(accel, handler);
-    if (!ok) {
-      console.warn(`Failed to register global shortcut: ${accel}`);
-    }
-  }
+  registerShortcuts();
 });
 
 app.on('will-quit', () => {

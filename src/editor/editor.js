@@ -33,6 +33,7 @@ function initEditor() {
   let undoStack = [];
   let redoStack = [];
   let ignoreHistoryChange = false;
+  let baseState = null; // initial image load — undo floor
 
   // ── Canvas Setup ──
   canvas = new fabric.Canvas('canvas', {
@@ -40,16 +41,80 @@ function initEditor() {
     preserveObjectStacking: true,
   });
 
-  // Save state for undo (includes canvas dimensions)
-  function saveState() {
-    if (ignoreHistoryChange) return;
-    undoStack.push({
+  // ── Customize selection controls (shadcn-inspired) ──
+  fabric.Object.prototype.set({
+    transparentCorners: false,
+    cornerColor: 'hsl(0, 0%, 98%)',
+    cornerStrokeColor: 'hsl(240, 3.7%, 15.9%)',
+    cornerSize: 8,
+    cornerStyle: 'circle',
+    borderColor: 'hsl(240, 5%, 64.9%)',
+    borderScaleFactor: 1.5,
+    borderDashArray: null,
+    padding: 4,
+    rotatingPointOffset: 20,
+  });
+
+  // Custom rotation control icon
+  fabric.Object.prototype.controls.mtr = new fabric.Control({
+    x: 0,
+    y: -0.5,
+    offsetY: -24,
+    cursorStyle: 'grab',
+    actionHandler: fabric.controlsUtils.rotationWithSnapping,
+    actionName: 'rotate',
+    render: function(ctx, left, top, styleOverride, fabricObject) {
+      const size = 16;
+      ctx.save();
+      ctx.translate(left, top);
+      // Draw circle background
+      ctx.beginPath();
+      ctx.arc(0, 0, size / 2, 0, Math.PI * 2);
+      ctx.fillStyle = 'hsl(0, 0%, 98%)';
+      ctx.fill();
+      ctx.strokeStyle = 'hsl(240, 3.7%, 15.9%)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // Draw rotation arrow
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, -Math.PI * 0.8, Math.PI * 0.5);
+      ctx.strokeStyle = 'hsl(240, 5%, 30%)';
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      // Arrowhead
+      const endAngle = Math.PI * 0.5;
+      const ax = Math.cos(endAngle) * 4;
+      const ay = Math.sin(endAngle) * 4;
+      ctx.beginPath();
+      ctx.moveTo(ax + 2, ay - 1);
+      ctx.lineTo(ax, ay);
+      ctx.lineTo(ax - 1, ay - 2.5);
+      ctx.stroke();
+      ctx.restore();
+    },
+    cornerSize: 16,
+  });
+
+  // Save state BEFORE a change — captures what to undo back to
+  let lastState = null;
+
+  function captureCurrentState() {
+    return {
       json: canvas.toJSON(['selectable', 'evented']),
       canvasWidth: canvas.getWidth(),
       canvasHeight: canvas.getHeight(),
-    });
+    };
+  }
+
+  function saveState() {
+    if (ignoreHistoryChange) return;
+    if (lastState) {
+      undoStack.push(lastState);
+      if (undoStack.length > 50) undoStack.shift();
+    }
     redoStack = [];
-    if (undoStack.length > 50) undoStack.shift();
+    lastState = captureCurrentState();
   }
 
   function restoreState(state) {
@@ -63,23 +128,23 @@ function initEditor() {
   }
 
   function undo() {
-    if (undoStack.length === 0) return;
-    redoStack.push({
-      json: canvas.toJSON(['selectable', 'evented']),
-      canvasWidth: canvas.getWidth(),
-      canvasHeight: canvas.getHeight(),
-    });
-    restoreState(undoStack.pop());
+    if (undoStack.length === 0) {
+      if (!baseState) return;
+      redoStack.push(lastState);
+      lastState = baseState;
+      restoreState(baseState);
+      return;
+    }
+    redoStack.push(lastState);
+    lastState = undoStack.pop();
+    restoreState(lastState);
   }
 
   function redo() {
     if (redoStack.length === 0) return;
-    undoStack.push({
-      json: canvas.toJSON(['selectable', 'evented']),
-      canvasWidth: canvas.getWidth(),
-      canvasHeight: canvas.getHeight(),
-    });
-    restoreState(redoStack.pop());
+    undoStack.push(lastState);
+    lastState = redoStack.pop();
+    restoreState(lastState);
   }
 
   // ── Load default tool from preferences ──
@@ -131,7 +196,9 @@ function initEditor() {
         scaleY: scale,
       });
 
-      saveState();
+      // Save as base state (undo floor)
+      baseState = captureCurrentState();
+      lastState = captureCurrentState();
     });
   }
 
@@ -178,8 +245,8 @@ function initEditor() {
     } else if (tool !== 'freehand') {
       canvas.discardActiveObject();
       canvas.forEachObject((obj) => {
-        obj.selectable = false;
-        obj.evented = false;
+        obj.selectable = true;
+        obj.evented = true;
       });
       canvas.defaultCursor = 'crosshair';
     }
@@ -188,24 +255,56 @@ function initEditor() {
   }
 
   // ── Color ──
+  function applyColorToSelection() {
+    const active = canvas.getActiveObject();
+    if (active) {
+      if (active.type === 'i-text') {
+        if (active.isEditing && active.selectionStart !== active.selectionEnd) {
+          active.setSelectionStyles({ fill: currentColor }, active.selectionStart, active.selectionEnd);
+        } else {
+          active.set('fill', currentColor);
+        }
+      } else if (active.type === 'path' || active.type === 'line') {
+        // Arrows, lines, freehand paths
+        active.set('stroke', currentColor);
+      } else if (active.type === 'rect' || active.type === 'ellipse') {
+        active.set('stroke', currentColor);
+        if (active.fill && active.fill !== 'transparent') {
+          active.set('fill', currentColor);
+        }
+      } else if (active.type === 'group') {
+        // Counter badges, grouped shapes
+        active.getObjects().forEach((obj) => {
+          if (obj.type === 'circle' || obj.type === 'polygon') obj.set('fill', currentColor);
+          if (obj.stroke) obj.set('stroke', currentColor);
+        });
+      } else {
+        // Fallback — try both stroke and fill
+        if (active.stroke) active.set('stroke', currentColor);
+        if (active.fill && active.fill !== 'transparent') active.set('fill', currentColor);
+      }
+      canvas.renderAll();
+      saveState();
+    }
+    if (canvas.isDrawingMode) {
+      canvas.freeDrawingBrush.color = currentColor;
+    }
+  }
+
   document.querySelectorAll('.swatch').forEach((sw) => {
     sw.addEventListener('click', () => {
       currentColor = sw.dataset.color;
       document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
       sw.classList.add('active');
       document.getElementById('custom-color').value = currentColor;
-      if (canvas.isDrawingMode) {
-        canvas.freeDrawingBrush.color = currentColor;
-      }
+      applyColorToSelection();
     });
   });
 
   document.getElementById('custom-color').addEventListener('input', (e) => {
     currentColor = e.target.value;
     document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
-    if (canvas.isDrawingMode) {
-      canvas.freeDrawingBrush.color = currentColor;
-    }
+    applyColorToSelection();
   });
 
   // ── Stroke Width ──
@@ -236,6 +335,9 @@ function initEditor() {
   // ── Canvas Mouse Events ──
   canvas.on('mouse:down', (opt) => {
     if (currentTool === 'select' || currentTool === 'freehand') return;
+
+    // If clicking on an existing object or its controls, don't start drawing
+    if (opt.target) return;
 
     const pointer = canvas.getPointer(opt.e);
     isDrawing = true;
@@ -402,31 +504,28 @@ function initEditor() {
     const headLen = 15;
     const angle = Math.atan2(end.y - start.y, end.x - start.x);
 
-    const line = new fabric.Line([start.x, start.y, end.x, end.y], {
+    // Arrowhead points
+    const h1x = end.x - headLen * Math.cos(angle - Math.PI / 6);
+    const h1y = end.y - headLen * Math.sin(angle - Math.PI / 6);
+    const h2x = end.x - headLen * Math.cos(angle + Math.PI / 6);
+    const h2y = end.y - headLen * Math.sin(angle + Math.PI / 6);
+
+    // Single path: line + arrowhead — avoids group coordinate issues
+    const pathStr = [
+      `M ${start.x} ${start.y}`,
+      `L ${end.x} ${end.y}`,
+      `M ${h1x} ${h1y}`,
+      `L ${end.x} ${end.y}`,
+      `L ${h2x} ${h2y}`,
+    ].join(' ');
+
+    return new fabric.Path(pathStr, {
+      fill: null,
       stroke: currentColor,
       strokeWidth: strokeWidth,
+      strokeLineCap: 'round',
+      strokeLineJoin: 'round',
       strokeUniform: true,
-    });
-
-    const headPoints = [
-      { x: end.x, y: end.y },
-      {
-        x: end.x - headLen * Math.cos(angle - Math.PI / 6),
-        y: end.y - headLen * Math.sin(angle - Math.PI / 6),
-      },
-      {
-        x: end.x - headLen * Math.cos(angle + Math.PI / 6),
-        y: end.y - headLen * Math.sin(angle + Math.PI / 6),
-      },
-    ];
-
-    const head = new fabric.Polygon(headPoints, {
-      fill: currentColor,
-      stroke: currentColor,
-      strokeWidth: 1,
-    });
-
-    return new fabric.Group([line, head], {
       selectable: true,
       evented: true,
     });

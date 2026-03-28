@@ -1,30 +1,50 @@
+/* shadcn/ui inspired dark theme — matches editor */
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
+:root {
+  --background: hsl(240 6% 10%);
+  --foreground: hsl(0 0% 98%);
+  --card: hsl(240 5% 13%);
+  --muted: hsl(240 4% 20%);
+  --muted-foreground: hsl(240 5% 55%);
+  --border: hsl(240 4% 20%);
+  --input: hsl(240 4% 16%);
+  --primary: hsl(0 0% 98%);
+  --primary-foreground: hsl(240 5.9% 10%);
+  --accent: hsl(240 4% 18%);
+  --ring: hsl(240 5% 50%);
+  --radius: 0.5rem;
+}
+
 body {
-  background: #1e1e1e;
-  color: #e0e0e0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  font-size: 13px;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
   display: flex;
   flex-direction: column;
   height: 100vh;
+  -webkit-font-smoothing: antialiased;
 }
 
 #titlebar {
   -webkit-app-region: drag;
-  padding: 16px 16px 8px;
+  padding: 16px 16px 12px;
   padding-left: 80px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
+  color: var(--foreground);
+  letter-spacing: -0.01em;
 }
 
 #content {
   flex: 1;
-  padding: 16px;
+  padding: 0 20px 20px;
   overflow-y: auto;
 }
 
@@ -35,10 +55,11 @@ body {
 .setting label {
   display: block;
   margin-bottom: 6px;
-  color: #aaa;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .setting-row {
@@ -49,19 +70,26 @@ body {
 
 .setting-row input[type="text"] {
   flex: 1;
-  background: #2a2a2a;
-  border: 1px solid #444;
-  border-radius: 6px;
-  padding: 8px 10px;
-  color: #ddd;
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  color: var(--foreground);
   font-size: 13px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.setting-row input[type="text"]:focus {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px hsl(240 5% 50% / 0.15);
 }
 
 .setting-row input[type="color"] {
   width: 36px;
   height: 36px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius);
   cursor: pointer;
   padding: 0;
   background: none;
@@ -72,57 +100,148 @@ body {
 }
 
 .setting-row input[type="color"]::-webkit-color-swatch {
-  border: 1px solid #555;
-  border-radius: 4px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
 }
 
 #color-label {
-  color: #888;
-  font-family: monospace;
+  color: var(--muted-foreground);
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 13px;
 }
 
 .setting-row select {
-  background: #2a2a2a;
-  border: 1px solid #444;
-  border-radius: 6px;
-  padding: 8px 10px;
-  color: #ddd;
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  color: var(--foreground);
   font-size: 13px;
+  outline: none;
+  transition: border-color 0.15s;
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='2 4 6 8 10 4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 30px;
+}
+
+.setting-row select:focus {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px hsl(240 5% 50% / 0.15);
 }
 
 .setting-row button, #btn-browse {
-  padding: 8px 14px;
-  background: #333;
-  border: 1px solid #444;
-  border-radius: 6px;
-  color: #ddd;
+  padding: 8px 16px;
+  background: var(--accent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--foreground);
   cursor: pointer;
   font-size: 13px;
+  font-weight: 500;
   white-space: nowrap;
+  transition: background 0.15s;
 }
 
 .setting-row button:hover {
-  background: #444;
+  background: var(--muted);
+}
+
+.section-header {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+  margin-top: 4px;
+  margin-bottom: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  letter-spacing: -0.01em;
+}
+
+.toggle-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: none;
+}
+
+.toggle-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.shortcut-input {
+  flex: 1;
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  color: var(--foreground);
+  font-size: 13px;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.shortcut-input.recording {
+  border-color: hsl(240 5% 50%);
+  background: hsl(240 6% 14%);
+  color: hsl(240 5% 70%);
+  box-shadow: 0 0 0 2px hsl(240 5% 50% / 0.15);
+}
+
+.shortcut-record {
+  padding: 8px 16px;
+  background: var(--accent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--foreground);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+
+.shortcut-record:hover {
+  background: var(--muted);
+}
+
+.shortcut-record.recording {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
 }
 
 #footer {
-  padding: 12px 16px;
-  border-top: 1px solid #333;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
   display: flex;
   justify-content: flex-end;
 }
 
 #btn-close {
   padding: 8px 24px;
-  background: #2563eb;
+  background: var(--primary);
   border: none;
-  border-radius: 6px;
-  color: white;
+  border-radius: var(--radius);
+  color: var(--primary-foreground);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
+  transition: opacity 0.15s;
 }
 
 #btn-close:hover {
-  background: #1d4ed8;
+  opacity: 0.9;
 }
