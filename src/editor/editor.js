@@ -243,24 +243,38 @@ function initEditor() {
   }
 
   // ── Color ──
+  function applyColorToSelection() {
+    const active = canvas.getActiveObject();
+    if (active && active.type === 'i-text') {
+      if (active.isEditing && active.selectionStart !== active.selectionEnd) {
+        // Change color of selected text range
+        active.setSelectionStyles({ fill: currentColor }, active.selectionStart, active.selectionEnd);
+      } else {
+        // Change entire text color
+        active.set('fill', currentColor);
+      }
+      canvas.renderAll();
+      saveState();
+    }
+    if (canvas.isDrawingMode) {
+      canvas.freeDrawingBrush.color = currentColor;
+    }
+  }
+
   document.querySelectorAll('.swatch').forEach((sw) => {
     sw.addEventListener('click', () => {
       currentColor = sw.dataset.color;
       document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
       sw.classList.add('active');
       document.getElementById('custom-color').value = currentColor;
-      if (canvas.isDrawingMode) {
-        canvas.freeDrawingBrush.color = currentColor;
-      }
+      applyColorToSelection();
     });
   });
 
   document.getElementById('custom-color').addEventListener('input', (e) => {
     currentColor = e.target.value;
     document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
-    if (canvas.isDrawingMode) {
-      canvas.freeDrawingBrush.color = currentColor;
-    }
+    applyColorToSelection();
   });
 
   // ── Stroke Width ──
@@ -460,31 +474,28 @@ function initEditor() {
     const headLen = 15;
     const angle = Math.atan2(end.y - start.y, end.x - start.x);
 
-    const line = new fabric.Line([start.x, start.y, end.x, end.y], {
+    // Arrowhead points
+    const h1x = end.x - headLen * Math.cos(angle - Math.PI / 6);
+    const h1y = end.y - headLen * Math.sin(angle - Math.PI / 6);
+    const h2x = end.x - headLen * Math.cos(angle + Math.PI / 6);
+    const h2y = end.y - headLen * Math.sin(angle + Math.PI / 6);
+
+    // Single path: line + arrowhead — avoids group coordinate issues
+    const pathStr = [
+      `M ${start.x} ${start.y}`,
+      `L ${end.x} ${end.y}`,
+      `M ${h1x} ${h1y}`,
+      `L ${end.x} ${end.y}`,
+      `L ${h2x} ${h2y}`,
+    ].join(' ');
+
+    return new fabric.Path(pathStr, {
+      fill: null,
       stroke: currentColor,
       strokeWidth: strokeWidth,
+      strokeLineCap: 'round',
+      strokeLineJoin: 'round',
       strokeUniform: true,
-    });
-
-    const headPoints = [
-      { x: end.x, y: end.y },
-      {
-        x: end.x - headLen * Math.cos(angle - Math.PI / 6),
-        y: end.y - headLen * Math.sin(angle - Math.PI / 6),
-      },
-      {
-        x: end.x - headLen * Math.cos(angle + Math.PI / 6),
-        y: end.y - headLen * Math.sin(angle + Math.PI / 6),
-      },
-    ];
-
-    const head = new fabric.Polygon(headPoints, {
-      fill: currentColor,
-      stroke: currentColor,
-      strokeWidth: 1,
-    });
-
-    return new fabric.Group([line, head], {
       selectable: true,
       evented: true,
     });
