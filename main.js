@@ -382,6 +382,8 @@ function openPreferences() {
     height: 750,
     resizable: false,
     center: true,
+    show: false,
+    opacity: 0,
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -391,6 +393,21 @@ function openPreferences() {
   });
 
   preferencesWindow.loadFile('src/preferences/preferences.html');
+
+  preferencesWindow.webContents.once('did-finish-load', () => {
+    if (!preferencesWindow) return;
+    preferencesWindow.show();
+    // Fade in
+    let opacity = 0;
+    const fadeIn = setInterval(() => {
+      opacity += 0.1;
+      if (opacity >= 1) {
+        opacity = 1;
+        clearInterval(fadeIn);
+      }
+      if (preferencesWindow) preferencesWindow.setOpacity(opacity);
+    }, 15);
+  });
 
   preferencesWindow.on('closed', () => {
     preferencesWindow = null;
@@ -616,10 +633,19 @@ ipcMain.handle('delete-model', () => {
 
 ipcMain.handle('close-preferences', () => {
   if (preferencesWindow) {
-    const old = preferencesWindow;
-    preferencesWindow = null;
-    old.removeAllListeners('closed');
-    old.close();
+    const win = preferencesWindow;
+    let opacity = 1;
+    const fadeOut = setInterval(() => {
+      opacity -= 0.1;
+      if (opacity <= 0) {
+        clearInterval(fadeOut);
+        preferencesWindow = null;
+        win.removeAllListeners('closed');
+        win.close();
+      } else {
+        win.setOpacity(opacity);
+      }
+    }, 15);
   }
 });
 
