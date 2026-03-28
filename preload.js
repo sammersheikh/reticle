@@ -21,6 +21,15 @@ contextBridge.exposeInMainWorld('api', {
   closePreferences: () => ipcRenderer.invoke('close-preferences'),
   validateShortcut: (accelerator) => ipcRenderer.invoke('validate-shortcut', accelerator),
 
+  // AI Model
+  getModelStatus: () => ipcRenderer.invoke('get-model-status'),
+  downloadModel: () => ipcRenderer.invoke('download-model'),
+  deleteModel: () => ipcRenderer.invoke('delete-model'),
+  onModelProgress: (callback) => {
+    ipcRenderer.removeAllListeners('model-download-progress');
+    ipcRenderer.on('model-download-progress', (_, progress) => callback(progress));
+  },
+
   // Events from main — each replaces the previous listener to prevent leaks
   onSetImage: (callback) => {
     ipcRenderer.removeAllListeners('set-image');

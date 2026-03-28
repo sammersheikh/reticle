@@ -14,6 +14,7 @@ const {
 const path = require('path');
 const fs = require('fs');
 const { captureArea, captureFullscreen, captureWindow, cleanupAllTempFiles } = require('./src/capture');
+const { generateSmartFilename, getModelStatus, downloadModel, deleteModel } = require('./src/smart-name');
 const Store = require('electron-store');
 
 const store = new Store({
@@ -24,6 +25,8 @@ const store = new Store({
     fontSize: 24,
     defaultTool: 'select',
     autoSave: false,
+    smartNaming: true,
+    useAIModel: false,
     shortcutArea: 'CommandOrControl+Shift+4',
     shortcutFullscreen: 'CommandOrControl+Shift+3',
     shortcutWindow: 'CommandOrControl+Shift+5',
@@ -224,16 +227,17 @@ async function doCapture(mode) {
     console.error('Failed to auto-copy screenshot to clipboard:', err);
   }
 
-  // Auto-save to disk if enabled
+  // Auto-save to disk if enabled (async — don't block thumbnail)
   if (store.get('autoSave')) {
-    try {
-      const folder = ensureSaveFolder();
-      const filename = generateFilename();
-      const savePath = path.join(folder, filename);
-      fs.copyFileSync(imagePath, savePath);
-    } catch (err) {
-      console.error('Auto-save failed:', err);
-    }
+    generateFilenameForImage(imagePath).then((filename) => {
+      try {
+        const folder = ensureSaveFolder();
+        const savePath = path.join(folder, filename);
+        fs.copyFileSync(imagePath, savePath);
+      } catch (err) {
+        console.error('Auto-save failed:', err);
+      }
+    });
   }
 
   showThumbnail(imagePath, true);
@@ -355,7 +359,7 @@ function openPreferences() {
 
   preferencesWindow = new BrowserWindow({
     width: 480,
-    height: 620,
+    height: 750,
     resizable: false,
     center: true,
     titleBarStyle: 'hiddenInset',
@@ -409,6 +413,17 @@ function generateFilename() {
   return `Screenshot ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} at ${pad(now.getHours())}.${pad(now.getMinutes())}.${pad(now.getSeconds())}.png`;
 }
 
+async function generateFilenameForImage(imagePath) {
+  if (store.get('smartNaming')) {
+    try {
+      return await generateSmartFilename(imagePath);
+    } catch (err) {
+      console.error('Smart naming error:', err);
+    }
+  }
+  return generateFilename();
+}
+
 // IPC Handlers
 ipcMain.handle('copy-to-clipboard', (_, filePath) => {
   if (!filePath || !fs.existsSync(filePath)) return;
@@ -447,10 +462,14 @@ ipcMain.handle('get-image-path', () => {
 
 ipcMain.handle('save-to-file', async (_, dataURL) => {
   const folder = ensureSaveFolder();
-  const filename = generateFilename();
-  const filePath = path.join(folder, filename);
+  // Write to temp file first for OCR, then rename
+  const tempName = `_temp_${Date.now()}.png`;
+  const tempPath = path.join(folder, tempName);
   const base64Data = dataURL.split(',')[1] || dataURL;
-  await fs.promises.writeFile(filePath, base64Data, 'base64');
+  await fs.promises.writeFile(tempPath, base64Data, 'base64');
+  const filename = await generateFilenameForImage(tempPath);
+  const filePath = path.join(folder, filename);
+  await fs.promises.rename(tempPath, filePath);
   return filePath;
 });
 
@@ -513,6 +532,25 @@ ipcMain.handle('validate-shortcut', (_, accelerator) => {
     registerShortcuts();
     return false;
   }
+});
+
+ipcMain.handle('get-model-status', () => {
+  return getModelStatus();
+});
+
+ipcMain.handle('download-model', async () => {
+  await downloadModel((progress) => {
+    if (preferencesWindow) {
+      preferencesWindow.webContents.send('model-download-progress', progress);
+    }
+  });
+  return getModelStatus();
+});
+
+ipcMain.handle('delete-model', () => {
+  deleteModel();
+  store.set('useAIModel', false);
+  return getModelStatus();
 });
 
 ipcMain.handle('close-preferences', () => {

@@ -71,6 +71,34 @@
         </label>
       </div>
     </div>
+    <div class="section-header">Smart Naming</div>
+    <div class="setting">
+      <label>Screenshot Names</label>
+      <div class="setting-row">
+        <label class="toggle-label">
+          <input type="checkbox" id="smart-naming" checked>
+          <span>Use OCR to name screenshots from visible text</span>
+        </label>
+      </div>
+    </div>
+    <div class="setting">
+      <label>AI Model (optional)</label>
+      <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 8px;">
+        <label class="toggle-label">
+          <input type="checkbox" id="use-ai-model">
+          <span>Use AI to intelligently name screenshots</span>
+        </label>
+        <div id="model-status" class="model-status">Checking...</div>
+        <div id="model-progress-container" class="model-progress-container" style="display:none;">
+          <div class="model-progress-bar"><div id="model-progress" class="model-progress-fill"></div></div>
+          <span id="model-progress-text">0%</span>
+        </div>
+        <div id="model-actions" style="display:none;">
+          <button id="btn-download-model" class="model-btn">Download Model (~200MB)</button>
+          <button id="btn-delete-model" class="model-btn danger" style="display:none;">Remove Model</button>
+        </div>
+      </div>
+    </div>
     <div class="section-header">Keyboard Shortcuts</div>
     <div class="setting">
       <label>Capture Area</label>
