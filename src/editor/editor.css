@@ -25,6 +25,11 @@
   --radius: 0.5rem;
 }
 
+@keyframes fadeIn {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
@@ -37,6 +42,7 @@ body {
   overflow: hidden;
   -webkit-app-region: drag;
   -webkit-font-smoothing: antialiased;
+  animation: fadeIn 0.2s ease-out;
 }
 
 /* Toolbar */
@@ -342,4 +348,25 @@ body {
 .action-btn.danger:hover {
   background: hsl(0 62.8% 30.6% / 0.15);
   color: hsl(0 62.8% 70%);
+}
+
+/* Queue navigation */
+#queue-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 12px;
+}
+
+#queue-nav .action-btn {
+  padding: 6px 8px;
+  min-width: 0;
+}
+
+#queue-indicator {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  font-weight: 500;
+  min-width: 40px;
+  text-align: center;
 }

@@ -6,6 +6,9 @@ contextBridge.exposeInMainWorld('api', {
   openEditor: (filePath) => ipcRenderer.invoke('open-editor', filePath),
   dismissThumbnail: () => ipcRenderer.invoke('dismiss-thumbnail'),
   startDrag: (filePath) => ipcRenderer.send('start-drag', filePath),
+  copyAllToClipboard: () => ipcRenderer.invoke('copy-all-to-clipboard'),
+  clearQueue: () => ipcRenderer.invoke('clear-queue'),
+  getQueueCount: () => ipcRenderer.invoke('get-queue-count'),
 
   // Editor actions
   saveToFile: (dataURL) => ipcRenderer.invoke('save-to-file', dataURL),
@@ -13,6 +16,8 @@ contextBridge.exposeInMainWorld('api', {
   copyImageToClipboard: (dataURL) => ipcRenderer.invoke('copy-image-to-clipboard', dataURL),
   closeEditor: () => ipcRenderer.invoke('close-editor'),
   getImagePath: () => ipcRenderer.invoke('get-image-path'),
+  getQueue: () => ipcRenderer.invoke('get-queue'),
+  setEditorImage: (imagePath) => ipcRenderer.invoke('set-editor-image', imagePath),
 
   // Preferences
   getPreferences: () => ipcRenderer.invoke('get-preferences'),
@@ -31,9 +36,13 @@ contextBridge.exposeInMainWorld('api', {
   },
 
   // Events from main — each replaces the previous listener to prevent leaks
+  onAutoDismiss: (callback) => {
+    ipcRenderer.removeAllListeners('auto-dismiss');
+    ipcRenderer.on('auto-dismiss', () => callback());
+  },
   onSetImage: (callback) => {
     ipcRenderer.removeAllListeners('set-image');
-    ipcRenderer.on('set-image', (_, imgPath) => callback(imgPath));
+    ipcRenderer.on('set-image', (_, imgPath, queueCount) => callback(imgPath, queueCount));
   },
   onEditorImage: (callback) => {
     ipcRenderer.removeAllListeners('editor-image');

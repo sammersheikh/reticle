@@ -27,6 +27,7 @@ const store = new Store({
     autoSave: false,
     smartNaming: true,
     useAIModel: false,
+    screenshotChaining: true,
     shortcutArea: 'CommandOrControl+Shift+4',
     shortcutFullscreen: 'CommandOrControl+Shift+3',
     shortcutWindow: 'CommandOrControl+Shift+5',
@@ -38,6 +39,8 @@ let thumbnailWindow = null;
 let editorWindow = null;
 let preferencesWindow = null;
 let currentImagePath = null;
+let screenshotQueue = []; // chained screenshots
+let queueClearTimer = null;
 
 // Ensure save folder exists
 function ensureSaveFolder() {
@@ -214,9 +217,20 @@ async function doCapture(mode) {
   if (!imagePath) return; // User cancelled
 
   currentImagePath = imagePath;
+  if (store.get('screenshotChaining')) {
+    screenshotQueue.push(imagePath);
+  } else {
+    screenshotQueue = [imagePath];
+  }
 
-  // Auto-copy to clipboard immediately so the user can paste without interacting with the thumbnail
-  // Read file as buffer to avoid stale filesystem cache issues with createFromPath
+  // Auto-clear queue after 1 minute of no new screenshots
+  if (queueClearTimer) clearTimeout(queueClearTimer);
+  queueClearTimer = setTimeout(() => {
+    screenshotQueue = [];
+    queueClearTimer = null;
+  }, 60000);
+
+  // Auto-copy latest to clipboard immediately
   try {
     const imageBuffer = fs.readFileSync(imagePath);
     const image = nativeImage.createFromBuffer(imageBuffer);
@@ -282,7 +296,7 @@ function showThumbnail(imagePath, autoDismiss) {
 
   thumbnailWindow.webContents.once('did-finish-load', () => {
     if (thumbnailWindow) {
-      thumbnailWindow.webContents.send('set-image', imagePath);
+      thumbnailWindow.webContents.send('set-image', imagePath, screenshotQueue.length);
     }
   });
 
@@ -290,14 +304,20 @@ function showThumbnail(imagePath, autoDismiss) {
     thumbnailWindow = null;
   });
 
-  // Auto-dismiss after 3 seconds since screenshot is already on the clipboard
+  // Auto-dismiss after 5 seconds with fade-out animation
   if (autoDismiss) {
     setTimeout(() => {
       if (thumbnailWindow) {
-        const old = thumbnailWindow;
-        thumbnailWindow = null;
-        old.removeAllListeners('closed');
-        old.close();
+        thumbnailWindow.webContents.send('auto-dismiss');
+        // Close after animation finishes
+        setTimeout(() => {
+          if (thumbnailWindow) {
+            const old = thumbnailWindow;
+            thumbnailWindow = null;
+            old.removeAllListeners('closed');
+            old.close();
+          }
+        }, 250);
       }
     }, 5000);
   }
@@ -362,6 +382,8 @@ function openPreferences() {
     height: 750,
     resizable: false,
     center: true,
+    show: false,
+    opacity: 0,
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -371,6 +393,21 @@ function openPreferences() {
   });
 
   preferencesWindow.loadFile('src/preferences/preferences.html');
+
+  preferencesWindow.webContents.once('did-finish-load', () => {
+    if (!preferencesWindow) return;
+    preferencesWindow.show();
+    // Fade in
+    let opacity = 0;
+    const fadeIn = setInterval(() => {
+      opacity += 0.1;
+      if (opacity >= 1) {
+        opacity = 1;
+        clearInterval(fadeIn);
+      }
+      if (preferencesWindow) preferencesWindow.setOpacity(opacity);
+    }, 15);
+  });
 
   preferencesWindow.on('closed', () => {
     preferencesWindow = null;
@@ -437,6 +474,36 @@ ipcMain.handle('open-editor', (_, filePath) => {
   openEditor(filePath);
 });
 
+ipcMain.handle('get-queue-count', () => {
+  return screenshotQueue.length;
+});
+
+ipcMain.handle('copy-all-to-clipboard', () => {
+  // Copy the most recent screenshot to clipboard (macOS clipboard only holds one image)
+  // But write all paths so they can be pasted as files
+  if (screenshotQueue.length === 0) return;
+  if (screenshotQueue.length === 1) {
+    const image = nativeImage.createFromPath(screenshotQueue[0]);
+    if (!image.isEmpty()) clipboard.writeImage(image);
+  } else {
+    // Write as file list — pasteable into Finder, Slack, etc.
+    clipboard.writeBuffer('NSFilenamesPboardType',
+      Buffer.from(
+        '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
+        '<plist version="1.0"><array>' +
+        screenshotQueue.map((p) => `<string>${p}</string>`).join('') +
+        '</array></plist>'
+      )
+    );
+  }
+  screenshotQueue = [];
+});
+
+ipcMain.handle('clear-queue', () => {
+  screenshotQueue = [];
+});
+
 ipcMain.handle('dismiss-thumbnail', () => {
   if (thumbnailWindow) {
     const old = thumbnailWindow;
@@ -458,6 +525,17 @@ ipcMain.on('start-drag', (event, filePath) => {
 
 ipcMain.handle('get-image-path', () => {
   return currentImagePath;
+});
+
+ipcMain.handle('get-queue', () => {
+  return { paths: screenshotQueue, currentIndex: screenshotQueue.indexOf(currentImagePath) };
+});
+
+ipcMain.handle('set-editor-image', (_, imagePath) => {
+  currentImagePath = imagePath;
+  if (editorWindow) {
+    editorWindow.webContents.send('editor-image', imagePath);
+  }
 });
 
 ipcMain.handle('save-to-file', async (_, dataURL) => {
@@ -555,10 +633,19 @@ ipcMain.handle('delete-model', () => {
 
 ipcMain.handle('close-preferences', () => {
   if (preferencesWindow) {
-    const old = preferencesWindow;
-    preferencesWindow = null;
-    old.removeAllListeners('closed');
-    old.close();
+    const win = preferencesWindow;
+    let opacity = 1;
+    const fadeOut = setInterval(() => {
+      opacity -= 0.1;
+      if (opacity <= 0) {
+        clearInterval(fadeOut);
+        preferencesWindow = null;
+        win.removeAllListeners('closed');
+        win.close();
+      } else {
+        win.setOpacity(opacity);
+      }
+    }, 15);
   }
 });
 

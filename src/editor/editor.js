@@ -760,6 +760,55 @@ function initEditor() {
   document.getElementById('btn-undo').addEventListener('click', () => undo());
   document.getElementById('btn-redo').addEventListener('click', () => redo());
 
+  // ── Queue Navigation ──
+  let queuePaths = [];
+  let queueIndex = 0;
+
+  async function initQueueNav() {
+    const q = await window.api.getQueue();
+    queuePaths = q.paths || [];
+    queueIndex = Math.max(0, q.currentIndex);
+    const nav = document.getElementById('queue-nav');
+    if (queuePaths.length > 1) {
+      nav.style.display = 'flex';
+      updateQueueIndicator();
+    }
+  }
+
+  function updateQueueIndicator() {
+    document.getElementById('queue-indicator').textContent = `${queueIndex + 1} / ${queuePaths.length}`;
+    document.getElementById('btn-prev').disabled = queueIndex === 0;
+    document.getElementById('btn-next').disabled = queueIndex === queuePaths.length - 1;
+  }
+
+  document.getElementById('btn-prev').addEventListener('click', () => {
+    if (queueIndex > 0) {
+      queueIndex--;
+      switchToQueueImage();
+    }
+  });
+
+  document.getElementById('btn-next').addEventListener('click', () => {
+    if (queueIndex < queuePaths.length - 1) {
+      queueIndex++;
+      switchToQueueImage();
+    }
+  });
+
+  function switchToQueueImage() {
+    imageLoaded = false;
+    undoStack = [];
+    redoStack = [];
+    lastState = null;
+    baseState = null;
+    canvas.clear();
+    loadImage(queuePaths[queueIndex]);
+    window.api.setEditorImage(queuePaths[queueIndex]);
+    updateQueueIndicator();
+  }
+
+  initQueueNav();
+
   // ── Export / Action Buttons ──
   function getExportDataURL() {
     // Deselect everything first to avoid selection handles in export
