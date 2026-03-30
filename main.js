@@ -28,6 +28,7 @@ const store = new Store({
     smartNaming: true,
     useAIModel: false,
     screenshotChaining: true,
+    chainTimeout: 60,
     shortcutArea: 'CommandOrControl+Shift+4',
     shortcutFullscreen: 'CommandOrControl+Shift+3',
     shortcutWindow: 'CommandOrControl+Shift+5',
@@ -231,12 +232,13 @@ async function doCapture(mode) {
     screenshotQueue = [imagePath];
   }
 
-  // Auto-clear queue after 1 minute of no new screenshots
+  // Auto-clear queue after configured timeout
   if (queueClearTimer) clearTimeout(queueClearTimer);
+  const chainTimeoutSec = store.get('chainTimeout') || 60;
   queueClearTimer = setTimeout(() => {
     screenshotQueue = [];
     queueClearTimer = null;
-  }, 60000);
+  }, chainTimeoutSec * 1000);
 
   // Auto-copy latest to clipboard immediately
   try {
@@ -377,14 +379,16 @@ function openEditor(imagePath) {
     },
   });
 
-  currentImagePath = imagePath;
+  // Open first queued image if queue exists, otherwise use the passed path
+  const firstImage = screenshotQueue.length > 0 ? screenshotQueue[0] : imagePath;
+  currentImagePath = firstImage;
   editorWindow.loadFile('src/editor/editor.html');
 
   editorWindow.webContents.once('did-finish-load', () => {
     // Show editor and dismiss thumbnail only after content is ready
     if (editorWindow) {
       editorWindow.show();
-      editorWindow.webContents.send('editor-image', imagePath);
+      editorWindow.webContents.send('editor-image', firstImage);
     }
     if (thumbnailWindow) {
       const old = thumbnailWindow;

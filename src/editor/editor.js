@@ -768,7 +768,7 @@ function initEditor() {
   async function initQueueNav() {
     const q = await window.api.getQueue();
     queuePaths = q.paths || [];
-    queueIndex = Math.max(0, q.currentIndex);
+    queueIndex = 0; // always start at first screenshot
     const nav = document.getElementById('queue-nav');
     const copyAllBtn = document.getElementById('btn-copy-all');
     if (queuePaths.length > 1) {
