@@ -878,41 +878,41 @@ function initEditor() {
   });
 
   document.getElementById('btn-copy-all').addEventListener('click', async () => {
-    // Save current canvas state first
-    saveCurrentCanvasState();
+    try {
+      // Save current canvas state first
+      saveCurrentCanvasState();
 
-    // Export each queued image (with annotations) to a temp file, then copy all as files
-    const tempPaths = [];
-    for (let i = 0; i < queuePaths.length; i++) {
-      const saved = queueCanvasStates[queuePaths[i]];
-      if (saved) {
-        // Temporarily load this canvas to export it
-        const exportCanvas = document.createElement('canvas');
-        exportCanvas.width = saved.canvasWidth;
-        exportCanvas.height = saved.canvasHeight;
-        // Use fabric to render the saved state
-        const tempFabric = new fabric.StaticCanvas(exportCanvas);
-        tempFabric.setWidth(saved.canvasWidth);
-        tempFabric.setHeight(saved.canvasHeight);
-        await new Promise((resolve) => {
-          tempFabric.loadFromJSON(saved.json, () => {
-            tempFabric.renderAll();
-            resolve();
+      // Collect all file paths — use saved annotations or originals
+      const allPaths = [];
+      for (let i = 0; i < queuePaths.length; i++) {
+        const saved = queueCanvasStates[queuePaths[i]];
+        if (saved) {
+          const exportCanvas = document.createElement('canvas');
+          exportCanvas.width = saved.canvasWidth;
+          exportCanvas.height = saved.canvasHeight;
+          const tempFabric = new fabric.StaticCanvas(exportCanvas);
+          tempFabric.setWidth(saved.canvasWidth);
+          tempFabric.setHeight(saved.canvasHeight);
+          await new Promise((resolve) => {
+            tempFabric.loadFromJSON(saved.json, () => {
+              tempFabric.renderAll();
+              resolve();
+            });
           });
-        });
-        const dataURL = tempFabric.toDataURL({ format: 'png', multiplier: 1 });
-        const filePath = await window.api.saveToFile(dataURL);
-        if (filePath) tempPaths.push(filePath);
-        tempFabric.dispose();
-      } else {
-        // Not edited — use original file
-        tempPaths.push(queuePaths[i]);
+          const dataURL = tempFabric.toDataURL({ format: 'png', multiplier: 1 });
+          const filePath = await window.api.saveToFile(dataURL);
+          if (filePath) allPaths.push(filePath);
+          tempFabric.dispose();
+        } else {
+          allPaths.push(queuePaths[i]);
+        }
       }
-    }
 
-    // Copy all exported files to clipboard
-    if (tempPaths.length > 0) {
-      await window.api.copyFilesToClipboard(tempPaths);
+      if (allPaths.length > 0) {
+        await window.api.copyFilesToClipboard(allPaths);
+      }
+    } catch (err) {
+      console.error('Copy All failed:', err);
     }
     window.api.closeEditor();
   });
