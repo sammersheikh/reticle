@@ -284,6 +284,8 @@ function showThumbnail(imagePath, autoDismiss) {
     resizable: false,
     skipTaskbar: true,
     hasShadow: true,
+    type: 'panel',
+    visibleOnAllWorkspaces: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -292,7 +294,7 @@ function showThumbnail(imagePath, autoDismiss) {
   });
 
   thumbnailWindow.loadFile('src/thumbnail/thumbnail.html');
-  thumbnailWindow.setVisibleOnAllWorkspaces(true);
+  thumbnailWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
   thumbnailWindow.webContents.once('did-finish-load', () => {
     if (thumbnailWindow) {
@@ -304,22 +306,40 @@ function showThumbnail(imagePath, autoDismiss) {
     thumbnailWindow = null;
   });
 
-  // Auto-dismiss after 5 seconds with fade-out animation
+  // Auto-dismiss after 5 seconds, paused while mouse is hovering
   if (autoDismiss) {
-    setTimeout(() => {
-      if (thumbnailWindow) {
-        thumbnailWindow.webContents.send('auto-dismiss');
-        // Close after animation finishes
-        setTimeout(() => {
-          if (thumbnailWindow) {
-            const old = thumbnailWindow;
-            thumbnailWindow = null;
-            old.removeAllListeners('closed');
-            old.close();
-          }
-        }, 250);
+    let dismissTimer = null;
+    let isHovered = false;
+
+    function startDismissTimer() {
+      dismissTimer = setTimeout(() => {
+        if (isHovered) return; // mouse is on it, don't dismiss
+        if (thumbnailWindow) {
+          thumbnailWindow.webContents.send('auto-dismiss');
+          setTimeout(() => {
+            if (thumbnailWindow) {
+              const old = thumbnailWindow;
+              thumbnailWindow = null;
+              old.removeAllListeners('closed');
+              old.close();
+            }
+          }, 250);
+        }
+      }, 5000);
+    }
+
+    startDismissTimer();
+
+    ipcMain.removeAllListeners('thumbnail-hover');
+    ipcMain.on('thumbnail-hover', (_, hovering) => {
+      isHovered = hovering;
+      if (hovering && dismissTimer) {
+        clearTimeout(dismissTimer);
+        dismissTimer = null;
+      } else if (!hovering) {
+        startDismissTimer();
       }
-    }, 5000);
+    });
   }
 }
 
