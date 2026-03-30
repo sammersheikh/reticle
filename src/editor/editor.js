@@ -877,43 +877,8 @@ function initEditor() {
     window.api.closeEditor();
   });
 
-  document.getElementById('btn-copy-all').addEventListener('click', async () => {
-    try {
-      // Save current canvas state first
-      saveCurrentCanvasState();
-
-      // Collect all file paths — use saved annotations or originals
-      const allPaths = [];
-      for (let i = 0; i < queuePaths.length; i++) {
-        const saved = queueCanvasStates[queuePaths[i]];
-        if (saved) {
-          const exportCanvas = document.createElement('canvas');
-          exportCanvas.width = saved.canvasWidth;
-          exportCanvas.height = saved.canvasHeight;
-          const tempFabric = new fabric.StaticCanvas(exportCanvas);
-          tempFabric.setWidth(saved.canvasWidth);
-          tempFabric.setHeight(saved.canvasHeight);
-          await new Promise((resolve) => {
-            tempFabric.loadFromJSON(saved.json, () => {
-              tempFabric.renderAll();
-              resolve();
-            });
-          });
-          const dataURL = tempFabric.toDataURL({ format: 'png', multiplier: 1 });
-          const filePath = await window.api.saveToFile(dataURL);
-          if (filePath) allPaths.push(filePath);
-          tempFabric.dispose();
-        } else {
-          allPaths.push(queuePaths[i]);
-        }
-      }
-
-      if (allPaths.length > 0) {
-        await window.api.copyFilesToClipboard(allPaths);
-      }
-    } catch (err) {
-      console.error('Copy All failed:', err);
-    }
+  document.getElementById('btn-copy-all').addEventListener('click', () => {
+    window.api.copyFilesToClipboard(queuePaths);
     window.api.closeEditor();
   });
 
