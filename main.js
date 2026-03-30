@@ -115,6 +115,14 @@ function createTray() {
     },
     { type: 'separator' },
     {
+      label: 'Edit Last Screenshot',
+      click: () => {
+        if (currentImagePath && fs.existsSync(currentImagePath)) {
+          openEditor(currentImagePath);
+        }
+      },
+    },
+    {
       label: 'Open Save Folder',
       click: () => {
         const folder = ensureSaveFolder();
@@ -455,6 +463,7 @@ function registerShortcuts() {
       { label: 'Capture Fullscreen', accelerator: store.get('shortcutFullscreen'), click: () => doCapture('fullscreen') },
       { label: 'Capture Window', accelerator: store.get('shortcutWindow'), click: () => doCapture('window') },
       { type: 'separator' },
+      { label: 'Edit Last Screenshot', click: () => { if (currentImagePath && fs.existsSync(currentImagePath)) openEditor(currentImagePath); } },
       { label: 'Open Save Folder', click: () => { shell.openPath(ensureSaveFolder()); } },
       { label: 'Preferences...', click: () => openPreferences() },
       { type: 'separator' },
