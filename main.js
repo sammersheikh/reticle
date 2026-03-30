@@ -589,6 +589,24 @@ ipcMain.handle('copy-image-to-clipboard', (_, dataURL) => {
   clipboard.writeImage(image);
 });
 
+ipcMain.handle('copy-files-to-clipboard', (_, paths) => {
+  if (!paths || paths.length === 0) return;
+  if (paths.length === 1) {
+    const image = nativeImage.createFromPath(paths[0]);
+    if (!image.isEmpty()) clipboard.writeImage(image);
+  } else {
+    clipboard.writeBuffer('NSFilenamesPboardType',
+      Buffer.from(
+        '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
+        '<plist version="1.0"><array>' +
+        paths.map((p) => `<string>${p}</string>`).join('') +
+        '</array></plist>'
+      )
+    );
+  }
+});
+
 ipcMain.handle('close-editor', () => {
   if (editorWindow) {
     const old = editorWindow;

@@ -763,14 +763,17 @@ function initEditor() {
   // ── Queue Navigation ──
   let queuePaths = [];
   let queueIndex = 0;
+  const queueCanvasStates = {}; // path -> { json, canvasWidth, canvasHeight, undoStack, redoStack, lastState, baseState }
 
   async function initQueueNav() {
     const q = await window.api.getQueue();
     queuePaths = q.paths || [];
     queueIndex = Math.max(0, q.currentIndex);
     const nav = document.getElementById('queue-nav');
+    const copyAllBtn = document.getElementById('btn-copy-all');
     if (queuePaths.length > 1) {
       nav.style.display = 'flex';
+      if (copyAllBtn) copyAllBtn.style.display = 'inline-flex';
       updateQueueIndicator();
     }
   }
@@ -781,8 +784,42 @@ function initEditor() {
     document.getElementById('btn-next').disabled = queueIndex === queuePaths.length - 1;
   }
 
+  function saveCurrentCanvasState() {
+    if (!queuePaths[queueIndex]) return;
+    queueCanvasStates[queuePaths[queueIndex]] = {
+      json: canvas.toJSON(['selectable', 'evented']),
+      canvasWidth: canvas.getWidth(),
+      canvasHeight: canvas.getHeight(),
+      undoStack: [...undoStack],
+      redoStack: [...redoStack],
+      lastState: lastState,
+      baseState: baseState,
+    };
+  }
+
+  function restoreCanvasState(path) {
+    const saved = queueCanvasStates[path];
+    if (saved) {
+      ignoreHistoryChange = true;
+      canvas.setWidth(saved.canvasWidth);
+      canvas.setHeight(saved.canvasHeight);
+      canvas.loadFromJSON(saved.json, () => {
+        canvas.renderAll();
+        ignoreHistoryChange = false;
+      });
+      undoStack = [...saved.undoStack];
+      redoStack = [...saved.redoStack];
+      lastState = saved.lastState;
+      baseState = saved.baseState;
+      imageLoaded = true;
+      return true;
+    }
+    return false;
+  }
+
   document.getElementById('btn-prev').addEventListener('click', () => {
     if (queueIndex > 0) {
+      saveCurrentCanvasState();
       queueIndex--;
       switchToQueueImage();
     }
@@ -790,20 +827,25 @@ function initEditor() {
 
   document.getElementById('btn-next').addEventListener('click', () => {
     if (queueIndex < queuePaths.length - 1) {
+      saveCurrentCanvasState();
       queueIndex++;
       switchToQueueImage();
     }
   });
 
   function switchToQueueImage() {
-    imageLoaded = false;
-    undoStack = [];
-    redoStack = [];
-    lastState = null;
-    baseState = null;
-    canvas.clear();
-    loadImage(queuePaths[queueIndex]);
-    window.api.setEditorImage(queuePaths[queueIndex]);
+    const path = queuePaths[queueIndex];
+    if (!restoreCanvasState(path)) {
+      // First time viewing this image
+      imageLoaded = false;
+      undoStack = [];
+      redoStack = [];
+      lastState = null;
+      baseState = null;
+      canvas.clear();
+      loadImage(path);
+    }
+    window.api.setEditorImage(path);
     updateQueueIndicator();
   }
 
@@ -832,6 +874,46 @@ function initEditor() {
   document.getElementById('btn-copy').addEventListener('click', () => {
     const dataURL = getExportDataURL();
     window.api.copyImageToClipboard(dataURL);
+    window.api.closeEditor();
+  });
+
+  document.getElementById('btn-copy-all').addEventListener('click', async () => {
+    // Save current canvas state first
+    saveCurrentCanvasState();
+
+    // Export each queued image (with annotations) to a temp file, then copy all as files
+    const tempPaths = [];
+    for (let i = 0; i < queuePaths.length; i++) {
+      const saved = queueCanvasStates[queuePaths[i]];
+      if (saved) {
+        // Temporarily load this canvas to export it
+        const exportCanvas = document.createElement('canvas');
+        exportCanvas.width = saved.canvasWidth;
+        exportCanvas.height = saved.canvasHeight;
+        // Use fabric to render the saved state
+        const tempFabric = new fabric.StaticCanvas(exportCanvas);
+        tempFabric.setWidth(saved.canvasWidth);
+        tempFabric.setHeight(saved.canvasHeight);
+        await new Promise((resolve) => {
+          tempFabric.loadFromJSON(saved.json, () => {
+            tempFabric.renderAll();
+            resolve();
+          });
+        });
+        const dataURL = tempFabric.toDataURL({ format: 'png', multiplier: 1 });
+        const filePath = await window.api.saveToFile(dataURL);
+        if (filePath) tempPaths.push(filePath);
+        tempFabric.dispose();
+      } else {
+        // Not edited — use original file
+        tempPaths.push(queuePaths[i]);
+      }
+    }
+
+    // Copy all exported files to clipboard
+    if (tempPaths.length > 0) {
+      await window.api.copyFilesToClipboard(tempPaths);
+    }
     window.api.closeEditor();
   });
 

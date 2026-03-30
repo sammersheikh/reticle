@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('api', {
   saveToFile: (dataURL) => ipcRenderer.invoke('save-to-file', dataURL),
   saveAs: (dataURL) => ipcRenderer.invoke('save-as', dataURL),
   copyImageToClipboard: (dataURL) => ipcRenderer.invoke('copy-image-to-clipboard', dataURL),
+  copyFilesToClipboard: (paths) => ipcRenderer.invoke('copy-files-to-clipboard', paths),
   closeEditor: () => ipcRenderer.invoke('close-editor'),
   getImagePath: () => ipcRenderer.invoke('get-image-path'),
   getQueue: () => ipcRenderer.invoke('get-queue'),
