@@ -1,5 +1,10 @@
 let currentFilePath = null;
 
+// Hover detection — pause auto-dismiss while mouse is on thumbnail
+const container = document.getElementById('container');
+container.addEventListener('mouseenter', () => window.api.thumbnailHover(true));
+container.addEventListener('mouseleave', () => window.api.thumbnailHover(false));
+
 // Listen for auto-dismiss from main process
 window.api.onAutoDismiss(() => {
   document.getElementById('container').classList.add('dismissing');

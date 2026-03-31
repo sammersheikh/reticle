@@ -16,6 +16,7 @@ async function init() {
   document.getElementById('default-tool').value = prefs.defaultTool || 'select';
   document.getElementById('auto-save').checked = prefs.autoSave || false;
   document.getElementById('screenshot-chaining').checked = prefs.screenshotChaining !== false;
+  document.getElementById('chain-timeout').value = String(prefs.chainTimeout || 60);
   document.getElementById('smart-naming').checked = prefs.smartNaming !== false; // default true
   document.getElementById('use-ai-model').checked = prefs.useAIModel || false;
 
@@ -60,6 +61,10 @@ document.getElementById('auto-save').addEventListener('change', (e) => {
 
 document.getElementById('screenshot-chaining').addEventListener('change', (e) => {
   window.api.setPreference('screenshotChaining', e.target.checked);
+});
+
+document.getElementById('chain-timeout').addEventListener('change', (e) => {
+  window.api.setPreference('chainTimeout', parseInt(e.target.value));
 });
 
 document.getElementById('smart-naming').addEventListener('change', (e) => {

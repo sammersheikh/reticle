@@ -28,6 +28,7 @@ const store = new Store({
     smartNaming: true,
     useAIModel: false,
     screenshotChaining: true,
+    chainTimeout: 60,
     shortcutArea: 'CommandOrControl+Shift+4',
     shortcutFullscreen: 'CommandOrControl+Shift+3',
     shortcutWindow: 'CommandOrControl+Shift+5',
@@ -114,6 +115,14 @@ function createTray() {
       click: () => doCapture('window'),
     },
     { type: 'separator' },
+    {
+      label: 'Edit Last Screenshot',
+      click: () => {
+        if (currentImagePath && fs.existsSync(currentImagePath)) {
+          openEditor(currentImagePath);
+        }
+      },
+    },
     {
       label: 'Open Save Folder',
       click: () => {
@@ -223,12 +232,13 @@ async function doCapture(mode) {
     screenshotQueue = [imagePath];
   }
 
-  // Auto-clear queue after 1 minute of no new screenshots
+  // Auto-clear queue after configured timeout
   if (queueClearTimer) clearTimeout(queueClearTimer);
+  const chainTimeoutSec = store.get('chainTimeout') || 60;
   queueClearTimer = setTimeout(() => {
     screenshotQueue = [];
     queueClearTimer = null;
-  }, 60000);
+  }, chainTimeoutSec * 1000);
 
   // Auto-copy latest to clipboard immediately
   try {
@@ -284,6 +294,8 @@ function showThumbnail(imagePath, autoDismiss) {
     resizable: false,
     skipTaskbar: true,
     hasShadow: true,
+    type: 'panel',
+    visibleOnAllWorkspaces: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -292,7 +304,7 @@ function showThumbnail(imagePath, autoDismiss) {
   });
 
   thumbnailWindow.loadFile('src/thumbnail/thumbnail.html');
-  thumbnailWindow.setVisibleOnAllWorkspaces(true);
+  thumbnailWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
   thumbnailWindow.webContents.once('did-finish-load', () => {
     if (thumbnailWindow) {
@@ -304,22 +316,40 @@ function showThumbnail(imagePath, autoDismiss) {
     thumbnailWindow = null;
   });
 
-  // Auto-dismiss after 5 seconds with fade-out animation
+  // Auto-dismiss after 5 seconds, paused while mouse is hovering
   if (autoDismiss) {
-    setTimeout(() => {
-      if (thumbnailWindow) {
-        thumbnailWindow.webContents.send('auto-dismiss');
-        // Close after animation finishes
-        setTimeout(() => {
-          if (thumbnailWindow) {
-            const old = thumbnailWindow;
-            thumbnailWindow = null;
-            old.removeAllListeners('closed');
-            old.close();
-          }
-        }, 250);
+    let dismissTimer = null;
+    let isHovered = false;
+
+    function startDismissTimer() {
+      dismissTimer = setTimeout(() => {
+        if (isHovered) return; // mouse is on it, don't dismiss
+        if (thumbnailWindow) {
+          thumbnailWindow.webContents.send('auto-dismiss');
+          setTimeout(() => {
+            if (thumbnailWindow) {
+              const old = thumbnailWindow;
+              thumbnailWindow = null;
+              old.removeAllListeners('closed');
+              old.close();
+            }
+          }, 250);
+        }
+      }, 5000);
+    }
+
+    startDismissTimer();
+
+    ipcMain.removeAllListeners('thumbnail-hover');
+    ipcMain.on('thumbnail-hover', (_, hovering) => {
+      isHovered = hovering;
+      if (hovering && dismissTimer) {
+        clearTimeout(dismissTimer);
+        dismissTimer = null;
+      } else if (!hovering) {
+        startDismissTimer();
       }
-    }, 5000);
+    });
   }
 }
 
@@ -349,14 +379,16 @@ function openEditor(imagePath) {
     },
   });
 
-  currentImagePath = imagePath;
+  // Open first queued image if queue exists, otherwise use the passed path
+  const firstImage = screenshotQueue.length > 0 ? screenshotQueue[0] : imagePath;
+  currentImagePath = firstImage;
   editorWindow.loadFile('src/editor/editor.html');
 
   editorWindow.webContents.once('did-finish-load', () => {
     // Show editor and dismiss thumbnail only after content is ready
     if (editorWindow) {
       editorWindow.show();
-      editorWindow.webContents.send('editor-image', imagePath);
+      editorWindow.webContents.send('editor-image', firstImage);
     }
     if (thumbnailWindow) {
       const old = thumbnailWindow;
@@ -435,6 +467,7 @@ function registerShortcuts() {
       { label: 'Capture Fullscreen', accelerator: store.get('shortcutFullscreen'), click: () => doCapture('fullscreen') },
       { label: 'Capture Window', accelerator: store.get('shortcutWindow'), click: () => doCapture('window') },
       { type: 'separator' },
+      { label: 'Edit Last Screenshot', click: () => { if (currentImagePath && fs.existsSync(currentImagePath)) openEditor(currentImagePath); } },
       { label: 'Open Save Folder', click: () => { shell.openPath(ensureSaveFolder()); } },
       { label: 'Preferences...', click: () => openPreferences() },
       { type: 'separator' },
@@ -567,6 +600,24 @@ ipcMain.handle('save-as', async (_, dataURL) => {
 ipcMain.handle('copy-image-to-clipboard', (_, dataURL) => {
   const image = nativeImage.createFromDataURL(dataURL);
   clipboard.writeImage(image);
+});
+
+ipcMain.handle('copy-files-to-clipboard', (_, paths) => {
+  if (!paths || paths.length === 0) return;
+  if (paths.length === 1) {
+    const image = nativeImage.createFromPath(paths[0]);
+    if (!image.isEmpty()) clipboard.writeImage(image);
+  } else {
+    clipboard.writeBuffer('NSFilenamesPboardType',
+      Buffer.from(
+        '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
+        '<plist version="1.0"><array>' +
+        paths.map((p) => `<string>${p}</string>`).join('') +
+        '</array></plist>'
+      )
+    );
+  }
 });
 
 ipcMain.handle('close-editor', () => {
