@@ -16,6 +16,7 @@ const fs = require('fs');
 const { captureArea, captureFullscreen, captureWindow, cleanupAllTempFiles } = require('./src/capture');
 const { generateSmartFilename, getModelStatus, downloadModel, deleteModel } = require('./src/smart-name');
 const Store = require('electron-store');
+const { autoUpdater } = require('electron-updater');
 
 const store = new Store({
   defaults: {
@@ -713,6 +714,16 @@ app.whenReady().then(() => {
 
   createTray();
   registerShortcuts();
+
+  // Auto-updater — checks GitHub Releases for new versions
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.checkForUpdatesAndNotify();
+
+  // Check for updates every 4 hours
+  setInterval(() => {
+    autoUpdater.checkForUpdatesAndNotify();
+  }, 4 * 60 * 60 * 1000);
 });
 
 app.on('will-quit', () => {
