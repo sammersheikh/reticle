@@ -687,6 +687,13 @@ ipcMain.handle('delete-model', () => {
   return getModelStatus();
 });
 
+ipcMain.handle('get-app-info', () => {
+  return {
+    version: app.getVersion(),
+    buildDate: fs.statSync(app.getAppPath() + '/main.js').mtime.toISOString(),
+  };
+});
+
 ipcMain.handle('close-preferences', () => {
   if (preferencesWindow) {
     const win = preferencesWindow;

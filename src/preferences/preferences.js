@@ -20,6 +20,12 @@ async function init() {
   document.getElementById('smart-naming').checked = prefs.smartNaming !== false; // default true
   document.getElementById('use-ai-model').checked = prefs.useAIModel || false;
 
+  // Load version info
+  const appInfo = await window.api.getAppInfo();
+  document.getElementById('version-text').textContent = `Reticle v${appInfo.version}`;
+  const buildDate = new Date(appInfo.buildDate);
+  document.getElementById('version-date').textContent = `Built ${buildDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+
   // Load model status
   updateModelUI();
 

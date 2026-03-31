@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('api', {
   selectFolder: () => ipcRenderer.invoke('select-folder'),
   closePreferences: () => ipcRenderer.invoke('close-preferences'),
   validateShortcut: (accelerator) => ipcRenderer.invoke('validate-shortcut', accelerator),
+  getAppInfo: () => ipcRenderer.invoke('get-app-info'),
 
   // AI Model
   getModelStatus: () => ipcRenderer.invoke('get-model-status'),
