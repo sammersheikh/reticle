@@ -620,6 +620,10 @@ ipcMain.handle('copy-files-to-clipboard', (_, paths) => {
   }
 });
 
+ipcMain.handle('copy-text-to-clipboard', (_, text) => {
+  clipboard.writeText(text);
+});
+
 ipcMain.handle('close-editor', () => {
   if (editorWindow) {
     const old = editorWindow;

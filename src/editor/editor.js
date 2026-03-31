@@ -771,9 +771,11 @@ function initEditor() {
     queueIndex = 0; // always start at first screenshot
     const nav = document.getElementById('queue-nav');
     const copyAllBtn = document.getElementById('btn-copy-all');
+    const copyPathsBtn = document.getElementById('btn-copy-paths');
     if (queuePaths.length > 1) {
       nav.style.display = 'flex';
       if (copyAllBtn) copyAllBtn.style.display = 'inline-flex';
+      if (copyPathsBtn) copyPathsBtn.style.display = 'inline-flex';
       updateQueueIndicator();
     }
   }
@@ -879,6 +881,11 @@ function initEditor() {
 
   document.getElementById('btn-copy-all').addEventListener('click', () => {
     window.api.copyFilesToClipboard(queuePaths);
+    window.api.closeEditor();
+  });
+
+  document.getElementById('btn-copy-paths').addEventListener('click', () => {
+    window.api.copyTextToClipboard(queuePaths.join('\n'));
     window.api.closeEditor();
   });
 
