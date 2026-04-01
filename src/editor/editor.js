@@ -879,8 +879,38 @@ function initEditor() {
     window.api.closeEditor();
   });
 
-  document.getElementById('btn-copy-all').addEventListener('click', () => {
-    window.api.copyFilesToClipboard(queuePaths);
+  document.getElementById('btn-copy-all').addEventListener('click', async () => {
+    try {
+      saveCurrentCanvasState();
+      const allPaths = [];
+      for (let i = 0; i < queuePaths.length; i++) {
+        const saved = queueCanvasStates[queuePaths[i]];
+        if (saved) {
+          // Export annotated version
+          const tempFabric = new fabric.StaticCanvas(null, {
+            width: saved.canvasWidth,
+            height: saved.canvasHeight,
+          });
+          await new Promise((resolve) => {
+            tempFabric.loadFromJSON(saved.json, () => {
+              tempFabric.renderAll();
+              resolve();
+            });
+          });
+          const dataURL = tempFabric.toDataURL({ format: 'png', multiplier: 1 });
+          const filePath = await window.api.saveToFile(dataURL);
+          if (filePath) allPaths.push(filePath);
+          tempFabric.dispose();
+        } else {
+          allPaths.push(queuePaths[i]);
+        }
+      }
+      if (allPaths.length > 0) {
+        await window.api.copyFilesToClipboard(allPaths);
+      }
+    } catch (err) {
+      console.error('Copy All failed:', err);
+    }
     window.api.closeEditor();
   });
 
