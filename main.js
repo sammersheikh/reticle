@@ -725,6 +725,16 @@ app.whenReady().then(() => {
   // Auto-updater — checks GitHub Releases for new versions
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.logger = require('electron-log');
+  autoUpdater.logger.transports.file.level = 'info';
+
+  autoUpdater.on('checking-for-update', () => console.log('Updater: checking...'));
+  autoUpdater.on('update-available', (info) => console.log('Updater: update available', info.version));
+  autoUpdater.on('update-not-available', () => console.log('Updater: no update available'));
+  autoUpdater.on('download-progress', (p) => console.log('Updater: downloading', Math.round(p.percent) + '%'));
+  autoUpdater.on('update-downloaded', () => console.log('Updater: downloaded, will install on quit'));
+  autoUpdater.on('error', (err) => console.error('Updater error:', err));
+
   autoUpdater.checkForUpdatesAndNotify();
 
   // Check for updates every 4 hours
