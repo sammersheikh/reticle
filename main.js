@@ -10,9 +10,12 @@ const {
   dialog,
   screen,
   shell,
+  Notification,
+  powerMonitor,
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const log = require('electron-log');
 const { captureArea, captureFullscreen, captureWindow, cleanupAllTempFiles } = require('./src/capture');
 const { generateSmartFilename, getModelStatus, downloadModel, deleteModel } = require('./src/smart-name');
 const Store = require('electron-store');
@@ -35,6 +38,14 @@ const store = new Store({
     shortcutWindow: 'CommandOrControl+Shift+5',
   },
 });
+
+// Only one instance may own the global shortcuts. A second launch would
+// silently fail every registration and look like dead hotkeys.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  process.exit(0);
+}
+app.on('second-instance', () => openPreferences());
 
 let tray = null;
 let thumbnailWindow = null;
@@ -220,7 +231,11 @@ async function doCapture(mode) {
         break;
     }
   } catch (err) {
-    console.error('Capture failed:', err);
+    log.error('Capture failed:', err);
+    new Notification({
+      title: 'Reticle',
+      body: `Capture failed: ${err.message}. Check Screen Recording permission in System Settings.`,
+    }).show();
     return;
   }
 
@@ -306,6 +321,9 @@ function showThumbnail(imagePath, autoDismiss) {
 
   thumbnailWindow.loadFile('src/thumbnail/thumbnail.html');
   thumbnailWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+
+  thumbnailWindow.webContents.on('did-fail-load', (_, code, desc) => log.error(`Thumbnail did-fail-load: ${code} ${desc}`));
+  thumbnailWindow.webContents.on('render-process-gone', (_, details) => log.error(`Thumbnail renderer gone: ${JSON.stringify(details)}`));
 
   thumbnailWindow.webContents.once('did-finish-load', () => {
     if (thumbnailWindow) {
@@ -447,6 +465,8 @@ function openPreferences() {
   });
 }
 
+let lastNotifiedShortcutFailures = '';
+
 function registerShortcuts() {
   globalShortcut.unregisterAll();
   const shortcuts = [
@@ -454,12 +474,29 @@ function registerShortcuts() {
     [store.get('shortcutFullscreen'), () => doCapture('fullscreen')],
     [store.get('shortcutWindow'), () => doCapture('window')],
   ];
+  const failed = [];
   for (const [accel, handler] of shortcuts) {
     if (!accel) continue;
-    const ok = globalShortcut.register(accel, handler);
-    if (!ok) {
-      console.warn(`Failed to register global shortcut: ${accel}`);
+    let ok = false;
+    try {
+      ok = globalShortcut.register(accel, handler);
+    } catch (err) {
+      log.error(`Error registering shortcut ${accel}:`, err);
     }
+    if (!ok) failed.push(accel);
+  }
+  if (failed.length > 0) {
+    log.error(`Failed to register global shortcuts: ${failed.join(', ')}`);
+    const failureKey = failed.join(',');
+    if (failureKey !== lastNotifiedShortcutFailures) {
+      lastNotifiedShortcutFailures = failureKey;
+      new Notification({
+        title: 'Reticle',
+        body: `Could not register ${failed.join(', ')}. Another app may be using this shortcut.`,
+      }).show();
+    }
+  } else {
+    lastNotifiedShortcutFailures = '';
   }
   // Rebuild tray menu to show updated accelerators
   if (tray) {
@@ -722,10 +759,48 @@ app.whenReady().then(() => {
   createTray();
   registerShortcuts();
 
+  // Global shortcuts can silently die after sleep/wake (long-standing
+  // Electron issue): re-assert them on resume, unlock, and display changes.
+  powerMonitor.on('resume', () => {
+    log.info('System resumed — re-registering shortcuts');
+    registerShortcuts();
+  });
+  powerMonitor.on('unlock-screen', () => {
+    registerShortcuts();
+  });
+  screen.on('display-added', () => registerShortcuts());
+  screen.on('display-removed', () => registerShortcuts());
+
+  // Watchdog: registrations can go alive-but-deaf (e.g. registered while the
+  // session was locked) and isRegistered() still reports true, so a blind
+  // re-register every few minutes is the only reliable recovery.
+  let watchdogTick = 0;
+  setInterval(() => {
+    watchdogTick++;
+    const accels = [
+      store.get('shortcutArea'),
+      store.get('shortcutFullscreen'),
+      store.get('shortcutWindow'),
+    ].filter(Boolean);
+    const missing = accels.filter((a) => {
+      try {
+        return !globalShortcut.isRegistered(a);
+      } catch {
+        return false;
+      }
+    });
+    if (missing.length > 0) {
+      log.warn(`Shortcut watchdog: re-registering lost shortcuts: ${missing.join(', ')}`);
+      registerShortcuts();
+    } else if (watchdogTick % 5 === 0) {
+      registerShortcuts();
+    }
+  }, 60 * 1000);
+
   // Auto-updater — checks GitHub Releases for new versions
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.logger = require('electron-log');
+  autoUpdater.logger = log;
   autoUpdater.logger.transports.file.level = 'info';
 
   autoUpdater.on('checking-for-update', () => console.log('Updater: checking...'));

@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
+const log = require('electron-log');
 
 // Track temp files for cleanup
 const tempFiles = new Set();
@@ -15,16 +16,24 @@ function getTempPath() {
 function runCapture(args) {
   return new Promise((resolve, reject) => {
     const tempPath = getTempPath();
-    execFile('screencapture', [...args, tempPath], (error) => {
+    execFile('screencapture', [...args, tempPath], (error, stdout, stderr) => {
       if (error) {
-        // Non-zero exit code means user cancelled or error
-        resolve(null);
+        // User cancel (Esc) exits non-zero with no stderr; anything with
+        // stderr is a real failure (permissions, display state, etc.)
+        const stderrText = (stderr || '').trim();
+        if (stderrText) {
+          log.error(`screencapture failed (exit ${error.code}): ${stderrText}`);
+          reject(new Error(stderrText));
+        } else {
+          resolve(null);
+        }
         return;
       }
       if (fs.existsSync(tempPath)) {
         tempFiles.add(tempPath);
         resolve(tempPath);
       } else {
+        log.error(`screencapture exited 0 but wrote no file: ${tempPath}`);
         resolve(null);
       }
     });
