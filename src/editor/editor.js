@@ -148,9 +148,25 @@ function initEditor() {
   }
 
   // ── Load default tool from preferences ──
+  let rightClickSelect = true;
   window.api.getPreferences().then((prefs) => {
     if (prefs.defaultTool && prefs.defaultTool !== 'select') {
       setTool(prefs.defaultTool);
+    }
+    rightClickSelect = prefs.rightClickSelect !== false;
+  });
+
+  // ── Right-click switches to the Select tool and grabs whatever is
+  // under the cursor, so annotations can be moved without leaving the
+  // current tool via the toolbar (preference: rightClickSelect) ──
+  document.getElementById('canvas-container').addEventListener('contextmenu', (e) => {
+    if (!rightClickSelect) return;
+    e.preventDefault();
+    setTool('select');
+    const target = canvas.findTarget(e, false);
+    if (target) {
+      canvas.setActiveObject(target);
+      canvas.renderAll();
     }
   });
 
@@ -258,7 +274,7 @@ function initEditor() {
   function applyColorToSelection() {
     const active = canvas.getActiveObject();
     if (active) {
-      if (active.type === 'i-text') {
+      if (active.type === 'i-text' || active.type === 'textbox') {
         if (active.isEditing && active.selectionStart !== active.selectionEnd) {
           active.setSelectionStyles({ fill: currentColor }, active.selectionStart, active.selectionEnd);
         } else {
@@ -533,9 +549,22 @@ function initEditor() {
 
   // ── Text ──
   function placeText(pointer) {
-    const text = new fabric.IText('Type here', {
-      left: pointer.x,
+    // Bound the box to the image so long text wraps instead of running
+    // off the edge and getting clipped in the export
+    const margin = 8;
+    const minWidth = 120;
+    const canvasW = canvas.getWidth();
+    let left = pointer.x;
+    let width = canvasW - left - margin;
+    if (width < minWidth) {
+      width = Math.min(minWidth, canvasW - 2 * margin);
+      left = Math.max(margin, canvasW - width - margin);
+    }
+
+    const text = new fabric.Textbox('Type here', {
+      left,
       top: pointer.y,
+      width,
       fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
       fontSize: fontSize,
       fill: currentColor,
@@ -547,6 +576,14 @@ function initEditor() {
     // Save state after user finishes editing, not when placeholder is placed
     text.on('editing:exited', () => {
       saveState();
+    });
+
+    // Keep the box on the image if wrapping grows it past the bottom edge
+    text.on('changed', () => {
+      const bottomOverflow = text.top + text.getScaledHeight() - canvas.getHeight();
+      if (bottomOverflow > 0) {
+        text.set('top', Math.max(0, text.top - bottomOverflow));
+      }
     });
 
     canvas.add(text);

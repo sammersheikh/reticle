@@ -14,6 +14,7 @@ async function init() {
   document.getElementById('default-stroke').value = String(prefs.strokeWidth || 4);
   document.getElementById('default-font-size').value = String(prefs.fontSize || 24);
   document.getElementById('default-tool').value = prefs.defaultTool || 'select';
+  document.getElementById('right-click-select').checked = prefs.rightClickSelect !== false;
   document.getElementById('auto-save').checked = prefs.autoSave || false;
   document.getElementById('screenshot-chaining').checked = prefs.screenshotChaining !== false;
   document.getElementById('chain-timeout').value = String(prefs.chainTimeout || 60);
@@ -59,6 +60,10 @@ document.getElementById('default-font-size').addEventListener('change', (e) => {
 
 document.getElementById('default-tool').addEventListener('change', (e) => {
   window.api.setPreference('defaultTool', e.target.value);
+});
+
+document.getElementById('right-click-select').addEventListener('change', (e) => {
+  window.api.setPreference('rightClickSelect', e.target.checked);
 });
 
 document.getElementById('auto-save').addEventListener('change', (e) => {
