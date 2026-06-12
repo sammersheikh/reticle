@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('api', {
   dismissThumbnail: () => ipcRenderer.invoke('dismiss-thumbnail'),
   startDrag: (filePath) => ipcRenderer.send('start-drag', filePath),
   thumbnailHover: (hovering) => ipcRenderer.send('thumbnail-hover', hovering),
+  thumbnailImageReady: () => ipcRenderer.send('thumbnail-image-ready'),
   copyAllToClipboard: () => ipcRenderer.invoke('copy-all-to-clipboard'),
   clearQueue: () => ipcRenderer.invoke('clear-queue'),
   getQueueCount: () => ipcRenderer.invoke('get-queue-count'),
