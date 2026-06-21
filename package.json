@@ -7,7 +7,8 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
-    "build": "electron-builder --mac"
+    "build": "electron-builder --mac",
+    "test": "node test/capture.test.js"
   },
   "build": {
     "appId": "com.reticle.app",
@@ -30,7 +31,8 @@
       "entitlementsInherit": "build/entitlements.mac.plist",
       "notarize": false,
       "extendInfo": {
-        "NSScreenCaptureUsageDescription": "Reticle needs screen recording access to capture screenshots."
+        "NSScreenCaptureUsageDescription": "Reticle needs screen recording access to capture screenshots and recordings.",
+        "NSMicrophoneUsageDescription": "Reticle needs microphone access to record audio during screen recordings."
       }
     },
     "files": [

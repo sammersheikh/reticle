@@ -8,14 +8,14 @@ const log = require('electron-log');
 // Track temp files for cleanup
 const tempFiles = new Set();
 
-function getTempPath() {
+function getTempPath(ext = 'png') {
   const id = `${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-  return path.join(os.tmpdir(), `screenshot_${id}.png`);
+  return path.join(os.tmpdir(), `screenshot_${id}.${ext}`);
 }
 
-function runCapture(args) {
+function runCapture(args, ext = 'png') {
   return new Promise((resolve, reject) => {
-    const tempPath = getTempPath();
+    const tempPath = getTempPath(ext);
     execFile('screencapture', [...args, tempPath], (error, stdout, stderr) => {
       if (error) {
         // User cancel (Esc) exits non-zero with no stderr; anything with
@@ -52,6 +52,19 @@ function captureWindow() {
   return runCapture(['-i', '-w', '-x']);
 }
 
+function videoCaptureArgs(audio) {
+  // -J video = interactive video selection (region or full screen, native
+  // menu-bar stop). -g adds default mic input. No -x: keep the native
+  // start/stop chime as the only "recording" feedback.
+  const args = ['-J', 'video'];
+  if (audio) args.push('-g');
+  return args;
+}
+
+function captureVideo({ audio } = {}) {
+  return runCapture(videoCaptureArgs(audio), 'mov');
+}
+
 function cleanupTempFile(filePath) {
   try {
     if (filePath && fs.existsSync(filePath)) {
@@ -69,4 +82,4 @@ function cleanupAllTempFiles() {
   }
 }
 
-module.exports = { captureArea, captureFullscreen, captureWindow, cleanupTempFile, cleanupAllTempFiles };
+module.exports = { captureArea, captureFullscreen, captureWindow, captureVideo, videoCaptureArgs, getTempPath, cleanupTempFile, cleanupAllTempFiles };
