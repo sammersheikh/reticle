@@ -495,7 +495,7 @@ function openPreferences() {
 
   preferencesWindow = new BrowserWindow({
     width: 480,
-    height: 750,
+    height: 820,
     resizable: false,
     center: true,
     show: false,

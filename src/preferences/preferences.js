@@ -3,6 +3,7 @@ const shortcutMap = {
   'shortcut-area': 'shortcutArea',
   'shortcut-fullscreen': 'shortcutFullscreen',
   'shortcut-window': 'shortcutWindow',
+  'shortcut-record': 'shortcutRecord',
 };
 
 async function init() {
@@ -20,6 +21,7 @@ async function init() {
   document.getElementById('chain-timeout').value = String(prefs.chainTimeout || 60);
   document.getElementById('smart-naming').checked = prefs.smartNaming !== false; // default true
   document.getElementById('use-ai-model').checked = prefs.useAIModel || false;
+  document.getElementById('record-audio').checked = prefs.recordAudio || false;
 
   // Load version info
   const appInfo = await window.api.getAppInfo();
@@ -34,6 +36,7 @@ async function init() {
   document.getElementById('shortcut-area').value = prefs.shortcutArea || '';
   document.getElementById('shortcut-fullscreen').value = prefs.shortcutFullscreen || '';
   document.getElementById('shortcut-window').value = prefs.shortcutWindow || '';
+  document.getElementById('shortcut-record').value = prefs.shortcutRecord || '';
 }
 
 document.getElementById('btn-browse').addEventListener('click', async () => {
@@ -68,6 +71,10 @@ document.getElementById('right-click-select').addEventListener('change', (e) => 
 
 document.getElementById('auto-save').addEventListener('change', (e) => {
   window.api.setPreference('autoSave', e.target.checked);
+});
+
+document.getElementById('record-audio').addEventListener('change', (e) => {
+  window.api.setPreference('recordAudio', e.target.checked);
 });
 
 document.getElementById('screenshot-chaining').addEventListener('change', (e) => {
