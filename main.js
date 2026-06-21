@@ -16,7 +16,7 @@ const {
 const path = require('path');
 const fs = require('fs');
 const log = require('electron-log');
-const { captureArea, captureFullscreen, captureWindow, cleanupAllTempFiles } = require('./src/capture');
+const { captureArea, captureFullscreen, captureWindow, captureVideo, cleanupAllTempFiles } = require('./src/capture');
 const { generateSmartFilename, getModelStatus, downloadModel, deleteModel } = require('./src/smart-name');
 const Store = require('electron-store');
 const { autoUpdater } = require('electron-updater');
@@ -37,6 +37,8 @@ const store = new Store({
     shortcutArea: 'CommandOrControl+Shift+4',
     shortcutFullscreen: 'CommandOrControl+Shift+3',
     shortcutWindow: 'CommandOrControl+Shift+5',
+    shortcutRecord: 'CommandOrControl+Shift+6',
+    recordAudio: false,
   },
 });
 
@@ -131,6 +133,11 @@ function createTray() {
       label: 'Capture Window',
       accelerator: 'CommandOrControl+Shift+5',
       click: () => doCapture('window'),
+    },
+    {
+      label: 'Record Screen',
+      accelerator: 'CommandOrControl+Shift+6',
+      click: () => doRecord(),
     },
     { type: 'separator' },
     {
@@ -287,6 +294,41 @@ async function doCapture(mode) {
         log.error('Auto-save failed:', err);
       }
     });
+  }
+}
+
+async function doRecord() {
+  let moviePath = null;
+  try {
+    moviePath = await captureVideo({ audio: store.get('recordAudio') });
+  } catch (err) {
+    log.error('Recording failed:', err);
+    const perm = store.get('recordAudio') ? 'Screen Recording and Microphone' : 'Screen Recording';
+    new Notification({
+      title: 'Reticle',
+      body: `Recording failed: ${err.message}. Check ${perm} permission in System Settings.`,
+    }).show();
+    return;
+  }
+
+  if (!moviePath) return; // User cancelled
+
+  try {
+    const folder = ensureSaveFolder();
+    const savePath = path.join(folder, generateVideoFilename());
+    fs.copyFileSync(moviePath, savePath);
+    const note = new Notification({
+      title: 'Reticle',
+      body: 'Recording saved. Click to reveal in Finder.',
+    });
+    note.on('click', () => shell.showItemInFolder(savePath));
+    note.show();
+  } catch (err) {
+    log.error('Failed to save recording:', err);
+    new Notification({
+      title: 'Reticle',
+      body: `Failed to save recording: ${err.message}`,
+    }).show();
   }
 }
 
@@ -496,6 +538,7 @@ function registerShortcuts() {
     [store.get('shortcutArea'), () => doCapture('area')],
     [store.get('shortcutFullscreen'), () => doCapture('fullscreen')],
     [store.get('shortcutWindow'), () => doCapture('window')],
+    [store.get('shortcutRecord'), () => doRecord()],
   ];
   const failed = [];
   for (const [accel, handler] of shortcuts) {
@@ -527,6 +570,7 @@ function registerShortcuts() {
       { label: 'Capture Area', accelerator: store.get('shortcutArea'), click: () => doCapture('area') },
       { label: 'Capture Fullscreen', accelerator: store.get('shortcutFullscreen'), click: () => doCapture('fullscreen') },
       { label: 'Capture Window', accelerator: store.get('shortcutWindow'), click: () => doCapture('window') },
+      { label: 'Record Screen', accelerator: store.get('shortcutRecord'), click: () => doRecord() },
       { type: 'separator' },
       { label: 'Edit Last Screenshot', click: () => { if (currentImagePath && fs.existsSync(currentImagePath)) openEditor(currentImagePath); } },
       { label: 'Open Save Folder', click: () => { shell.openPath(ensureSaveFolder()); } },
@@ -548,6 +592,12 @@ function generateFilename() {
   const now = new Date();
   const pad = (n) => String(n).padStart(2, '0');
   return `Screenshot ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} at ${pad(now.getHours())}.${pad(now.getMinutes())}.${pad(now.getSeconds())}.png`;
+}
+
+function generateVideoFilename() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `Recording ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} at ${pad(now.getHours())}.${pad(now.getMinutes())}.${pad(now.getSeconds())}.mov`;
 }
 
 async function generateFilenameForImage(imagePath) {
@@ -806,6 +856,7 @@ app.whenReady().then(() => {
       store.get('shortcutArea'),
       store.get('shortcutFullscreen'),
       store.get('shortcutWindow'),
+      store.get('shortcutRecord'),
     ].filter(Boolean);
     const missing = accels.filter((a) => {
       try {
