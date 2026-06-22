@@ -12,7 +12,20 @@ window.api.onAutoDismiss(() => {
 
 window.api.onSetImage((filePath, queueCount) => {
   currentFilePath = filePath;
-  document.getElementById('preview').src = `file://${filePath}`;
+
+  // The window is reused across captures: clear any dismissing state and
+  // replay the entrance animation
+  container.classList.remove('dismissing');
+  container.style.animation = 'none';
+  void container.offsetWidth;
+  container.style.animation = '';
+
+  // Tell main to show the window only once the new image has decoded,
+  // so the previous capture never flashes
+  const preview = document.getElementById('preview');
+  preview.onload = () => window.api.thumbnailImageReady();
+  preview.onerror = () => window.api.thumbnailImageReady();
+  preview.src = `file://${filePath}`;
 
   const badge = document.getElementById('queue-badge');
   const pasteAllBtn = document.getElementById('btn-paste-all');

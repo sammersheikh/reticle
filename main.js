@@ -10,10 +10,13 @@ const {
   dialog,
   screen,
   shell,
+  Notification,
+  powerMonitor,
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { captureArea, captureFullscreen, captureWindow, cleanupAllTempFiles } = require('./src/capture');
+const log = require('electron-log');
+const { captureArea, captureFullscreen, captureWindow, captureVideo, cleanupAllTempFiles } = require('./src/capture');
 const { generateSmartFilename, getModelStatus, downloadModel, deleteModel } = require('./src/smart-name');
 const Store = require('electron-store');
 const { autoUpdater } = require('electron-updater');
@@ -25,6 +28,7 @@ const store = new Store({
     strokeWidth: 4,
     fontSize: 24,
     defaultTool: 'select',
+    rightClickSelect: true,
     autoSave: false,
     smartNaming: true,
     useAIModel: false,
@@ -33,11 +37,26 @@ const store = new Store({
     shortcutArea: 'CommandOrControl+Shift+4',
     shortcutFullscreen: 'CommandOrControl+Shift+3',
     shortcutWindow: 'CommandOrControl+Shift+5',
+    shortcutRecord: 'CommandOrControl+Shift+6',
+    recordAudio: false,
   },
 });
 
+// Only one instance may own the global shortcuts. A second launch would
+// silently fail every registration and look like dead hotkeys.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  process.exit(0);
+}
+app.on('second-instance', () => openPreferences());
+
 let tray = null;
 let thumbnailWindow = null;
+let thumbnailReady = false;
+let thumbDismissTimer = null;
+let thumbHovered = false;
+let thumbAutoDismiss = false;
+let thumbShowRequestedAt = 0;
 let editorWindow = null;
 let preferencesWindow = null;
 let currentImagePath = null;
@@ -114,6 +133,11 @@ function createTray() {
       label: 'Capture Window',
       accelerator: 'CommandOrControl+Shift+5',
       click: () => doCapture('window'),
+    },
+    {
+      label: 'Record Screen',
+      accelerator: 'CommandOrControl+Shift+6',
+      click: () => doRecord(),
     },
     { type: 'separator' },
     {
@@ -220,7 +244,11 @@ async function doCapture(mode) {
         break;
     }
   } catch (err) {
-    console.error('Capture failed:', err);
+    log.error('Capture failed:', err);
+    new Notification({
+      title: 'Reticle',
+      body: `Capture failed: ${err.message}. Check Screen Recording permission in System Settings.`,
+    }).show();
     return;
   }
 
@@ -241,18 +269,21 @@ async function doCapture(mode) {
     queueClearTimer = null;
   }, chainTimeoutSec * 1000);
 
-  // Auto-copy latest to clipboard immediately
-  try {
-    const imageBuffer = fs.readFileSync(imagePath);
-    const image = nativeImage.createFromBuffer(imageBuffer);
-    if (!image.isEmpty()) {
-      clipboard.writeImage(image);
-    }
-  } catch (err) {
-    console.error('Failed to auto-copy screenshot to clipboard:', err);
-  }
+  // Show the thumbnail first; the clipboard write decodes a full-res PNG
+  // on the main process and must not sit on the critical path.
+  showThumbnail(imagePath, true);
 
-  // Auto-save to disk if enabled (async — don't block thumbnail)
+  setImmediate(() => {
+    try {
+      const image = nativeImage.createFromPath(imagePath);
+      if (!image.isEmpty()) {
+        clipboard.writeImage(image);
+      }
+    } catch (err) {
+      log.error('Failed to auto-copy screenshot to clipboard:', err);
+    }
+  });
+
   if (store.get('autoSave')) {
     generateFilenameForImage(imagePath).then((filename) => {
       try {
@@ -260,35 +291,59 @@ async function doCapture(mode) {
         const savePath = path.join(folder, filename);
         fs.copyFileSync(imagePath, savePath);
       } catch (err) {
-        console.error('Auto-save failed:', err);
+        log.error('Auto-save failed:', err);
       }
     });
   }
-
-  showThumbnail(imagePath, true);
 }
 
-function showThumbnail(imagePath, autoDismiss) {
-  // Destroy old thumbnail if it exists, removing the closed listener first
-  // to prevent it from clobbering the new window reference
-  if (thumbnailWindow) {
-    const old = thumbnailWindow;
-    thumbnailWindow = null;
-    old.removeAllListeners('closed');
-    old.close();
+async function doRecord() {
+  let moviePath = null;
+  try {
+    moviePath = await captureVideo({ audio: store.get('recordAudio') });
+  } catch (err) {
+    log.error('Recording failed:', err);
+    const perm = store.get('recordAudio') ? 'Screen Recording and Microphone' : 'Screen Recording';
+    new Notification({
+      title: 'Reticle',
+      body: `Recording failed: ${err.message}. Check ${perm} permission in System Settings.`,
+    }).show();
+    return;
   }
 
-  const cursorPoint = screen.getCursorScreenPoint();
-  const activeDisplay = screen.getDisplayNearestPoint(cursorPoint);
-  const { x: waX, y: waY, width: waW, height: waH } = activeDisplay.workArea;
+  if (!moviePath) return; // User cancelled
 
-  const thumbW = 280;
-  const thumbH = 200;
+  try {
+    const folder = ensureSaveFolder();
+    const savePath = path.join(folder, generateVideoFilename());
+    fs.copyFileSync(moviePath, savePath);
+    const note = new Notification({
+      title: 'Reticle',
+      body: 'Recording saved. Click to reveal in Finder.',
+    });
+    note.on('click', () => shell.showItemInFolder(savePath));
+    note.show();
+  } catch (err) {
+    log.error('Failed to save recording:', err);
+    new Notification({
+      title: 'Reticle',
+      body: `Failed to save recording: ${err.message}`,
+    }).show();
+  }
+}
+
+const THUMB_W = 280;
+const THUMB_H = 200;
+
+// The thumbnail window is created once and reused; spawning a fresh
+// renderer per capture cost ~1-2s before the thumbnail could appear.
+function ensureThumbnailWindow() {
+  if (thumbnailWindow && !thumbnailWindow.isDestroyed()) return thumbnailWindow;
+  thumbnailReady = false;
   thumbnailWindow = new BrowserWindow({
-    width: thumbW,
-    height: thumbH,
-    x: waX + waW - thumbW - 20,
-    y: waY + waH - thumbH - 20,
+    width: THUMB_W,
+    height: THUMB_H,
+    show: false,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -296,6 +351,7 @@ function showThumbnail(imagePath, autoDismiss) {
     skipTaskbar: true,
     hasShadow: true,
     type: 'panel',
+    focusable: false,
     visibleOnAllWorkspaces: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -307,52 +363,84 @@ function showThumbnail(imagePath, autoDismiss) {
   thumbnailWindow.loadFile('src/thumbnail/thumbnail.html');
   thumbnailWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
-  thumbnailWindow.webContents.once('did-finish-load', () => {
-    if (thumbnailWindow) {
-      thumbnailWindow.webContents.send('set-image', imagePath, screenshotQueue.length);
-    }
+  thumbnailWindow.webContents.on('did-fail-load', (_, code, desc) => log.error(`Thumbnail did-fail-load: ${code} ${desc}`));
+  thumbnailWindow.webContents.on('render-process-gone', (_, details) => {
+    log.error(`Thumbnail renderer gone: ${JSON.stringify(details)}`);
+    const dead = thumbnailWindow;
+    thumbnailWindow = null;
+    if (dead && !dead.isDestroyed()) dead.destroy();
   });
-
+  thumbnailWindow.webContents.once('did-finish-load', () => {
+    thumbnailReady = true;
+  });
   thumbnailWindow.on('closed', () => {
     thumbnailWindow = null;
+    thumbnailReady = false;
   });
+  return thumbnailWindow;
+}
 
-  // Auto-dismiss after 5 seconds, paused while mouse is hovering
-  if (autoDismiss) {
-    let dismissTimer = null;
-    let isHovered = false;
-
-    function startDismissTimer() {
-      dismissTimer = setTimeout(() => {
-        if (isHovered) return; // mouse is on it, don't dismiss
-        if (thumbnailWindow) {
-          thumbnailWindow.webContents.send('auto-dismiss');
-          setTimeout(() => {
-            if (thumbnailWindow) {
-              const old = thumbnailWindow;
-              thumbnailWindow = null;
-              old.removeAllListeners('closed');
-              old.close();
-            }
-          }, 250);
-        }
-      }, 5000);
-    }
-
-    startDismissTimer();
-
-    ipcMain.removeAllListeners('thumbnail-hover');
-    ipcMain.on('thumbnail-hover', (_, hovering) => {
-      isHovered = hovering;
-      if (hovering && dismissTimer) {
-        clearTimeout(dismissTimer);
-        dismissTimer = null;
-      } else if (!hovering) {
-        startDismissTimer();
-      }
-    });
+function hideThumbnail() {
+  if (thumbDismissTimer) {
+    clearTimeout(thumbDismissTimer);
+    thumbDismissTimer = null;
+  }
+  thumbAutoDismiss = false;
+  if (thumbnailWindow && !thumbnailWindow.isDestroyed() && thumbnailWindow.isVisible()) {
+    thumbnailWindow.hide();
   }
 }
+
+function armThumbnailDismiss() {
+  if (thumbDismissTimer) clearTimeout(thumbDismissTimer);
+  thumbDismissTimer = setTimeout(() => {
+    thumbDismissTimer = null;
+    if (thumbHovered) return;
+    if (thumbnailWindow && !thumbnailWindow.isDestroyed() && thumbnailWindow.isVisible()) {
+      thumbnailWindow.webContents.send('auto-dismiss');
+      setTimeout(() => hideThumbnail(), 250);
+    }
+  }, 5000);
+}
+
+// Window becomes visible only after the renderer reports the new image
+// decoded, so a stale previous screenshot never flashes.
+function showThumbnail(imagePath, autoDismiss) {
+  const win = ensureThumbnailWindow();
+  const cursorPoint = screen.getCursorScreenPoint();
+  const activeDisplay = screen.getDisplayNearestPoint(cursorPoint);
+  const { x: waX, y: waY, width: waW, height: waH } = activeDisplay.workArea;
+  win.setPosition(waX + waW - THUMB_W - 20, waY + waH - THUMB_H - 20);
+
+  thumbAutoDismiss = autoDismiss;
+  thumbShowRequestedAt = Date.now();
+  const deliver = () => {
+    if (!thumbnailWindow || thumbnailWindow.isDestroyed()) return;
+    thumbnailWindow.webContents.send('set-image', imagePath, screenshotQueue.length);
+  };
+  if (thumbnailReady) {
+    deliver();
+  } else {
+    win.webContents.once('did-finish-load', deliver);
+  }
+}
+
+ipcMain.on('thumbnail-image-ready', () => {
+  if (!thumbnailWindow || thumbnailWindow.isDestroyed()) return;
+  thumbnailWindow.showInactive();
+  log.info(`Thumbnail visible ${Date.now() - thumbShowRequestedAt}ms after capture completed`);
+  if (thumbAutoDismiss) armThumbnailDismiss();
+});
+
+ipcMain.on('thumbnail-hover', (_, hovering) => {
+  thumbHovered = hovering;
+  if (hovering && thumbDismissTimer) {
+    clearTimeout(thumbDismissTimer);
+    thumbDismissTimer = null;
+  } else if (!hovering && thumbAutoDismiss && thumbnailWindow && !thumbnailWindow.isDestroyed() && thumbnailWindow.isVisible()) {
+    armThumbnailDismiss();
+  }
+});
 
 function openEditor(imagePath) {
   // Destroy old editor, removing closed listener to prevent race
@@ -391,12 +479,7 @@ function openEditor(imagePath) {
       editorWindow.show();
       editorWindow.webContents.send('editor-image', firstImage);
     }
-    if (thumbnailWindow) {
-      const old = thumbnailWindow;
-      thumbnailWindow = null;
-      old.removeAllListeners('closed');
-      old.close();
-    }
+    hideThumbnail();
   });
 
   editorWindow.on('closed', () => {
@@ -412,7 +495,7 @@ function openPreferences() {
 
   preferencesWindow = new BrowserWindow({
     width: 480,
-    height: 750,
+    height: 820,
     resizable: false,
     center: true,
     show: false,
@@ -447,19 +530,39 @@ function openPreferences() {
   });
 }
 
+let lastNotifiedShortcutFailures = '';
+
 function registerShortcuts() {
   globalShortcut.unregisterAll();
   const shortcuts = [
     [store.get('shortcutArea'), () => doCapture('area')],
     [store.get('shortcutFullscreen'), () => doCapture('fullscreen')],
     [store.get('shortcutWindow'), () => doCapture('window')],
+    [store.get('shortcutRecord'), () => doRecord()],
   ];
+  const failed = [];
   for (const [accel, handler] of shortcuts) {
     if (!accel) continue;
-    const ok = globalShortcut.register(accel, handler);
-    if (!ok) {
-      console.warn(`Failed to register global shortcut: ${accel}`);
+    let ok = false;
+    try {
+      ok = globalShortcut.register(accel, handler);
+    } catch (err) {
+      log.error(`Error registering shortcut ${accel}:`, err);
     }
+    if (!ok) failed.push(accel);
+  }
+  if (failed.length > 0) {
+    log.error(`Failed to register global shortcuts: ${failed.join(', ')}`);
+    const failureKey = failed.join(',');
+    if (failureKey !== lastNotifiedShortcutFailures) {
+      lastNotifiedShortcutFailures = failureKey;
+      new Notification({
+        title: 'Reticle',
+        body: `Could not register ${failed.join(', ')}. Another app may be using this shortcut.`,
+      }).show();
+    }
+  } else {
+    lastNotifiedShortcutFailures = '';
   }
   // Rebuild tray menu to show updated accelerators
   if (tray) {
@@ -467,6 +570,7 @@ function registerShortcuts() {
       { label: 'Capture Area', accelerator: store.get('shortcutArea'), click: () => doCapture('area') },
       { label: 'Capture Fullscreen', accelerator: store.get('shortcutFullscreen'), click: () => doCapture('fullscreen') },
       { label: 'Capture Window', accelerator: store.get('shortcutWindow'), click: () => doCapture('window') },
+      { label: 'Record Screen', accelerator: store.get('shortcutRecord'), click: () => doRecord() },
       { type: 'separator' },
       { label: 'Edit Last Screenshot', click: () => { if (currentImagePath && fs.existsSync(currentImagePath)) openEditor(currentImagePath); } },
       { label: 'Open Save Folder', click: () => { shell.openPath(ensureSaveFolder()); } },
@@ -478,10 +582,22 @@ function registerShortcuts() {
   }
 }
 
+// OCR-derived filenames can contain XML-special characters that would
+// corrupt the NSFilenamesPboardType plist and make paste fail silently
+function xmlEscape(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 function generateFilename() {
   const now = new Date();
   const pad = (n) => String(n).padStart(2, '0');
   return `Screenshot ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} at ${pad(now.getHours())}.${pad(now.getMinutes())}.${pad(now.getSeconds())}.png`;
+}
+
+function generateVideoFilename() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `Recording ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} at ${pad(now.getHours())}.${pad(now.getMinutes())}.${pad(now.getSeconds())}.mov`;
 }
 
 async function generateFilenameForImage(imagePath) {
@@ -526,7 +642,7 @@ ipcMain.handle('copy-all-to-clipboard', () => {
         '<?xml version="1.0" encoding="UTF-8"?>\n' +
         '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
         '<plist version="1.0"><array>' +
-        screenshotQueue.map((p) => `<string>${p}</string>`).join('') +
+        screenshotQueue.map((p) => `<string>${xmlEscape(p)}</string>`).join('') +
         '</array></plist>'
       )
     );
@@ -539,12 +655,7 @@ ipcMain.handle('clear-queue', () => {
 });
 
 ipcMain.handle('dismiss-thumbnail', () => {
-  if (thumbnailWindow) {
-    const old = thumbnailWindow;
-    thumbnailWindow = null;
-    old.removeAllListeners('closed');
-    old.close();
-  }
+  hideThumbnail();
 });
 
 ipcMain.on('start-drag', (event, filePath) => {
@@ -614,7 +725,7 @@ ipcMain.handle('copy-files-to-clipboard', (_, paths) => {
         '<?xml version="1.0" encoding="UTF-8"?>\n' +
         '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
         '<plist version="1.0"><array>' +
-        paths.map((p) => `<string>${p}</string>`).join('') +
+        paths.map((p) => `<string>${xmlEscape(p)}</string>`).join('') +
         '</array></plist>'
       )
     );
@@ -721,10 +832,60 @@ app.whenReady().then(() => {
 
   createTray();
   registerShortcuts();
+  ensureThumbnailWindow(); // pre-warm so the first capture is instant too
+
+  // Global shortcuts can silently die after sleep/wake (long-standing
+  // Electron issue): re-assert them on resume, unlock, and display changes.
+  powerMonitor.on('resume', () => {
+    log.info('System resumed — re-registering shortcuts');
+    registerShortcuts();
+  });
+  powerMonitor.on('unlock-screen', () => {
+    registerShortcuts();
+  });
+  screen.on('display-added', () => registerShortcuts());
+  screen.on('display-removed', () => registerShortcuts());
+
+  // Watchdog: registrations can go alive-but-deaf (e.g. registered while the
+  // session was locked) and isRegistered() still reports true, so a blind
+  // re-register every few minutes is the only reliable recovery.
+  let watchdogTick = 0;
+  setInterval(() => {
+    watchdogTick++;
+    const accels = [
+      store.get('shortcutArea'),
+      store.get('shortcutFullscreen'),
+      store.get('shortcutWindow'),
+      store.get('shortcutRecord'),
+    ].filter(Boolean);
+    const missing = accels.filter((a) => {
+      try {
+        return !globalShortcut.isRegistered(a);
+      } catch {
+        return false;
+      }
+    });
+    if (missing.length > 0) {
+      log.warn(`Shortcut watchdog: re-registering lost shortcuts: ${missing.join(', ')}`);
+      registerShortcuts();
+    } else if (watchdogTick % 5 === 0) {
+      registerShortcuts();
+    }
+  }, 60 * 1000);
 
   // Auto-updater — checks GitHub Releases for new versions
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.logger = log;
+  autoUpdater.logger.transports.file.level = 'info';
+
+  autoUpdater.on('checking-for-update', () => console.log('Updater: checking...'));
+  autoUpdater.on('update-available', (info) => console.log('Updater: update available', info.version));
+  autoUpdater.on('update-not-available', () => console.log('Updater: no update available'));
+  autoUpdater.on('download-progress', (p) => console.log('Updater: downloading', Math.round(p.percent) + '%'));
+  autoUpdater.on('update-downloaded', () => console.log('Updater: downloaded, will install on quit'));
+  autoUpdater.on('error', (err) => console.error('Updater error:', err));
+
   autoUpdater.checkForUpdatesAndNotify();
 
   // Check for updates every 4 hours
