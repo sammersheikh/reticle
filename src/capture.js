@@ -53,10 +53,13 @@ function captureWindow() {
 }
 
 function videoCaptureArgs(audio) {
-  // -J video = interactive video selection (region or full screen, native
-  // menu-bar stop). -g adds default mic input. No -x: keep the native
-  // start/stop chime as the only "recording" feedback.
-  const args = ['-J', 'video'];
+  // -v records the screen directly (full screen, stop via the native
+  // menu-bar stop button). We deliberately avoid -J video / -i: on macOS 26
+  // those route interactive video through the ScreenCaptureKit "share your
+  // screen" picker, which shows a live preview and reads as screen sharing.
+  // -g adds default mic input. No -x: keep the native start/stop chime as
+  // the only "recording" feedback (there is no thumbnail while recording).
+  const args = ['-v'];
   if (audio) args.push('-g');
   return args;
 }

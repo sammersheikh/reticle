@@ -148,6 +148,24 @@ can't drive the native overlay or see pixels):
 No automated tests exist in this project; verification is manual per the
 project's established practice.
 
+## Addendum 2026-06-21 — macOS 26 share-dialog fix (v1.4.1)
+
+Shipping `-J video` revealed that on macOS 26 the interactive video flag routes
+through the ScreenCaptureKit "share your screen" picker (live preview, sharing
+language) instead of the old Cmd+Shift+5 toolbar. Recording and saving worked
+correctly, but the entry UX read as screen sharing.
+
+Fix: `videoCaptureArgs` now returns `['-v']` (direct full-screen recording,
+native menu-bar stop, no share picker) instead of `['-J','video']`. Verified
+`screencapture -v` stops cleanly via SIGINT and writes a valid `.mov`
+(SIGTERM does not finalize the file).
+
+Trade-off accepted by the user: full-screen recording for now. Interactive
+**region** selection without the share picker is a planned follow-up — macOS 26
+has no `screencapture` flag for it, so it requires a custom drag-to-select
+overlay in Reticle feeding `screencapture -v -R<x,y,w,h>` (coordinates map
+cleanly between Electron screen points and `-R`; stop via SIGINT or native).
+
 ## Out of scope (YAGNI)
 
 - System/internal audio capture (not supported by `screencapture`).
