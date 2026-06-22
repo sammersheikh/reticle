@@ -1,14 +1,13 @@
 {
   "name": "reticle",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "Minimalist screenshot and annotation tool for macOS",
   "main": "main.js",
   "author": "Sammer Sheikh",
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
-    "build": "electron-builder --mac",
-    "test": "node test/capture.test.js"
+    "build": "electron-builder --mac"
   },
   "build": {
     "appId": "com.reticle.app",
@@ -31,8 +30,7 @@
       "entitlementsInherit": "build/entitlements.mac.plist",
       "notarize": false,
       "extendInfo": {
-        "NSScreenCaptureUsageDescription": "Reticle needs screen recording access to capture screenshots and recordings.",
-        "NSMicrophoneUsageDescription": "Reticle needs microphone access to record audio during screen recordings."
+        "NSScreenCaptureUsageDescription": "Reticle needs screen recording access to capture screenshots."
       }
     },
     "files": [

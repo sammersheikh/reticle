@@ -8,14 +8,14 @@ const log = require('electron-log');
 // Track temp files for cleanup
 const tempFiles = new Set();
 
-function getTempPath(ext = 'png') {
+function getTempPath() {
   const id = `${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-  return path.join(os.tmpdir(), `screenshot_${id}.${ext}`);
+  return path.join(os.tmpdir(), `screenshot_${id}.png`);
 }
 
-function runCapture(args, ext = 'png') {
+function runCapture(args) {
   return new Promise((resolve, reject) => {
-    const tempPath = getTempPath(ext);
+    const tempPath = getTempPath();
     execFile('screencapture', [...args, tempPath], (error, stdout, stderr) => {
       if (error) {
         // User cancel (Esc) exits non-zero with no stderr; anything with
@@ -52,22 +52,6 @@ function captureWindow() {
   return runCapture(['-i', '-w', '-x']);
 }
 
-function videoCaptureArgs(audio) {
-  // -v records the screen directly (full screen, stop via the native
-  // menu-bar stop button). We deliberately avoid -J video / -i: on macOS 26
-  // those route interactive video through the ScreenCaptureKit "share your
-  // screen" picker, which shows a live preview and reads as screen sharing.
-  // -g adds default mic input. No -x: keep the native start/stop chime as
-  // the only "recording" feedback (there is no thumbnail while recording).
-  const args = ['-v'];
-  if (audio) args.push('-g');
-  return args;
-}
-
-function captureVideo({ audio } = {}) {
-  return runCapture(videoCaptureArgs(audio), 'mov');
-}
-
 function cleanupTempFile(filePath) {
   try {
     if (filePath && fs.existsSync(filePath)) {
@@ -85,4 +69,4 @@ function cleanupAllTempFiles() {
   }
 }
 
-module.exports = { captureArea, captureFullscreen, captureWindow, captureVideo, videoCaptureArgs, getTempPath, cleanupTempFile, cleanupAllTempFiles };
+module.exports = { captureArea, captureFullscreen, captureWindow, cleanupTempFile, cleanupAllTempFiles };
