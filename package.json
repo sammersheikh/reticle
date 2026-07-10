@@ -16,7 +16,7 @@
     "publish": {
       "provider": "github",
       "owner": "sammersheikh",
-      "repo": "reticle"
+      "repo": "reticle-releases"
     },
     "mac": {
       "category": "public.app-category.utilities",
