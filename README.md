@@ -7,8 +7,9 @@ Reticle lives in your menu bar and replaces the default macOS screenshot workflo
 ## Features
 
 **Capture**
-- Area, fullscreen, and window capture with customizable keyboard shortcuts
+- Area, fullscreen, and window capture plus region video recording, with customizable keyboard shortcuts
 - Screenshots auto-copy to clipboard instantly — paste anywhere without extra steps
+- Record a selected screen region to a QuickTime movie; press the shortcut again or click Stop to finish
 - Thumbnail preview appears briefly in the corner, then fades away
 
 **Annotate**
@@ -70,6 +71,7 @@ Outputs a DMG to `dist/`.
 | Capture Area | Cmd+Shift+4 |
 | Capture Fullscreen | Cmd+Shift+3 |
 | Capture Window | Cmd+Shift+5 |
+| Record Area | Cmd+Shift+6 |
 
 ### Editor Shortcuts
 

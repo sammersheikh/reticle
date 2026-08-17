@@ -1,0 +1,66 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  background: transparent;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#hud {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 8px 0 12px;
+  background: hsl(240 5% 13%);
+  border: 1px solid hsl(240 4% 20%);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  -webkit-app-region: drag;
+}
+
+#dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff3b30;
+  box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.5);
+  animation: pulse 1.4s ease-out infinite;
+}
+
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.45); }
+  70% { box-shadow: 0 0 0 6px rgba(255, 59, 48, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0); }
+}
+
+#timer {
+  color: hsl(0 0% 98%);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  min-width: 42px;
+}
+
+#btn-stop {
+  -webkit-app-region: no-drag;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid hsl(0 62.8% 30.6% / 0.35);
+  border-radius: 7px;
+  background: hsl(0 62.8% 30.6% / 0.18);
+  color: hsl(0 72% 68%);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#btn-stop:hover {
+  background: hsl(0 62.8% 30.6% / 0.3);
+}

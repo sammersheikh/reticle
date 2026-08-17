@@ -16,8 +16,9 @@ const {
 const path = require('path');
 const fs = require('fs');
 const log = require('electron-log');
-const { captureArea, captureFullscreen, captureWindow, cleanupAllTempFiles } = require('./src/capture');
+const { captureArea, captureFullscreen, captureWindow, cleanupAllTempFiles, startRegionRecording, stopRegionRecording, isRecording } = require('./src/capture');
 const { generateSmartFilename, getModelStatus, downloadModel, deleteModel } = require('./src/smart-name');
+const { normalizeRect, isValidRect, recordingFilename, formatTimer, placeHud, isVideoPath } = require('./src/record-utils');
 const Store = require('electron-store');
 const { autoUpdater } = require('electron-updater');
 
@@ -37,6 +38,7 @@ const store = new Store({
     shortcutArea: 'CommandOrControl+Shift+4',
     shortcutFullscreen: 'CommandOrControl+Shift+3',
     shortcutWindow: 'CommandOrControl+Shift+5',
+    shortcutRecord: 'CommandOrControl+Shift+6',
   },
 });
 
@@ -57,6 +59,12 @@ let thumbAutoDismiss = false;
 let thumbShowRequestedAt = 0;
 let editorWindow = null;
 let preferencesWindow = null;
+let overlayWindows = [];
+let recordHudWindow = null;
+let recordFrameWindow = null;
+let recordTickTimer = null;
+let recordStartedAt = 0;
+let quittingAfterRecord = false;
 let currentImagePath = null;
 let screenshotQueue = []; // chained screenshots
 let queueClearTimer = null;
@@ -131,6 +139,11 @@ function createTray() {
       label: 'Capture Window',
       accelerator: 'CommandOrControl+Shift+5',
       click: () => doCapture('window'),
+    },
+    {
+      label: 'Record Area',
+      accelerator: 'CommandOrControl+Shift+6',
+      click: () => doRecordArea(),
     },
     { type: 'separator' },
     {
@@ -288,6 +301,228 @@ async function doCapture(mode) {
       }
     });
   }
+}
+
+function closeOverlayWindows() {
+  const windows = overlayWindows;
+  overlayWindows = [];
+  for (const win of windows) {
+    if (win.isDestroyed()) continue;
+    win.removeAllListeners('closed');
+    win.close();
+  }
+}
+
+function closeRecordChrome() {
+  if (recordTickTimer) {
+    clearInterval(recordTickTimer);
+    recordTickTimer = null;
+  }
+  if (recordHudWindow) {
+    const hud = recordHudWindow;
+    recordHudWindow = null;
+    if (!hud.isDestroyed()) {
+      hud.removeAllListeners('closed');
+      hud.close();
+    }
+  }
+  if (recordFrameWindow) {
+    const frame = recordFrameWindow;
+    recordFrameWindow = null;
+    if (!frame.isDestroyed()) {
+      frame.removeAllListeners('closed');
+      frame.close();
+    }
+  }
+}
+
+function writeFileToClipboard(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return;
+  clipboard.writeBuffer(
+    'NSFilenamesPboardType',
+    Buffer.from(
+      '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
+      '<plist version="1.0"><array>' +
+      `<string>${xmlEscape(filePath)}</string>` +
+      '</array></plist>'
+    )
+  );
+}
+
+function showRecordChrome(rect) {
+  closeRecordChrome();
+
+  const display = screen.getDisplayNearestPoint({
+    x: rect.x + Math.round(rect.width / 2),
+    y: rect.y + Math.round(rect.height / 2),
+  });
+  const hudSize = { width: 176, height: 40 };
+  const hudPos = placeHud(rect, display.workArea, hudSize, 10);
+
+  recordFrameWindow = new BrowserWindow({
+    x: rect.x - 2,
+    y: rect.y - 2,
+    width: rect.width + 4,
+    height: rect.height + 4,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    resizable: false,
+    movable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    focusable: false,
+    fullscreenable: false,
+    type: 'panel',
+    visibleOnAllWorkspaces: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  recordFrameWindow.setIgnoreMouseEvents(true, { forward: true });
+  recordFrameWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  recordFrameWindow.setAlwaysOnTop(true, 'screen-saver');
+  recordFrameWindow.loadFile('src/recorder/frame.html');
+
+  recordHudWindow = new BrowserWindow({
+    x: hudPos.x,
+    y: hudPos.y,
+    width: hudSize.width,
+    height: hudSize.height,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    resizable: false,
+    movable: true,
+    skipTaskbar: true,
+    hasShadow: false,
+    focusable: true,
+    fullscreenable: false,
+    type: 'panel',
+    visibleOnAllWorkspaces: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  recordHudWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  recordHudWindow.setAlwaysOnTop(true, 'screen-saver');
+  recordHudWindow.loadFile('src/recorder/hud.html');
+  recordHudWindow.showInactive();
+
+  recordStartedAt = Date.now();
+  const sendTick = () => {
+    if (!recordHudWindow || recordHudWindow.isDestroyed()) return;
+    const seconds = (Date.now() - recordStartedAt) / 1000;
+    recordHudWindow.webContents.send('record-tick', formatTimer(seconds));
+  };
+  recordHudWindow.webContents.once('did-finish-load', sendTick);
+  recordTickTimer = setInterval(sendTick, 250);
+}
+
+function finishRecording() {
+  if (!isRecording()) return Promise.resolve(null);
+  return stopRegionRecording();
+}
+
+function openRecordOverlay() {
+  closeOverlayWindows();
+  const displays = screen.getAllDisplays();
+  overlayWindows = displays.map((display) => {
+    const win = new BrowserWindow({
+      x: display.bounds.x,
+      y: display.bounds.y,
+      width: display.bounds.width,
+      height: display.bounds.height,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      resizable: false,
+      movable: false,
+      skipTaskbar: true,
+      hasShadow: false,
+      enableLargerThanScreen: true,
+      fullscreenable: false,
+      type: 'panel',
+      visibleOnAllWorkspaces: true,
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.loadFile('src/overlay/overlay.html');
+    win.webContents.once('did-finish-load', () => {
+      if (!win.isDestroyed()) {
+        win.webContents.send('overlay-init', display.bounds);
+      }
+    });
+    win.webContents.on('before-input-event', (event, input) => {
+      if (input.type === 'keyDown' && input.key === 'Escape') {
+        event.preventDefault();
+        closeOverlayWindows();
+      }
+    });
+    win.on('closed', () => {
+      overlayWindows = overlayWindows.filter((item) => item !== win);
+    });
+    return win;
+  });
+
+  const cursor = screen.getCursorScreenPoint();
+  const nearest = overlayWindows.find((win) => {
+    const [x, y] = win.getPosition();
+    const [width, height] = win.getSize();
+    return cursor.x >= x && cursor.x <= x + width && cursor.y >= y && cursor.y <= y + height;
+  });
+  (nearest || overlayWindows[0]).focus();
+}
+
+async function beginRegionRecording(rect) {
+  closeOverlayWindows();
+  await new Promise((resolve) => setTimeout(resolve, 160));
+
+  const destPath = path.join(ensureSaveFolder(), recordingFilename());
+  try {
+    const pending = startRegionRecording(rect, destPath);
+    showRecordChrome(rect);
+    registerShortcuts();
+    if (tray) tray.setToolTip('Reticle - Recording');
+    const filePath = await pending;
+    closeRecordChrome();
+    registerShortcuts();
+    if (tray) tray.setToolTip('Reticle');
+    if (!filePath) return;
+    writeFileToClipboard(filePath);
+    showThumbnail(filePath, true);
+  } catch (err) {
+    log.error('Recording failed:', err);
+    closeRecordChrome();
+    registerShortcuts();
+    if (tray) tray.setToolTip('Reticle');
+    new Notification({
+      title: 'Reticle',
+      body: `Recording failed: ${err.message}. Check Screen Recording permission in System Settings.`,
+    }).show();
+  }
+}
+
+function doRecordArea() {
+  if (isRecording()) {
+    finishRecording();
+    return;
+  }
+  if (overlayWindows.length > 0) {
+    closeOverlayWindows();
+    return;
+  }
+  openRecordOverlay();
 }
 
 const THUMB_W = 280;
@@ -453,7 +688,7 @@ function openPreferences() {
 
   preferencesWindow = new BrowserWindow({
     width: 480,
-    height: 750,
+    height: 800,
     resizable: false,
     center: true,
     show: false,
@@ -496,6 +731,7 @@ function registerShortcuts() {
     [store.get('shortcutArea'), () => doCapture('area')],
     [store.get('shortcutFullscreen'), () => doCapture('fullscreen')],
     [store.get('shortcutWindow'), () => doCapture('window')],
+    [store.get('shortcutRecord'), () => doRecordArea()],
   ];
   const failed = [];
   for (const [accel, handler] of shortcuts) {
@@ -527,6 +763,7 @@ function registerShortcuts() {
       { label: 'Capture Area', accelerator: store.get('shortcutArea'), click: () => doCapture('area') },
       { label: 'Capture Fullscreen', accelerator: store.get('shortcutFullscreen'), click: () => doCapture('fullscreen') },
       { label: 'Capture Window', accelerator: store.get('shortcutWindow'), click: () => doCapture('window') },
+      { label: isRecording() ? 'Stop Recording' : 'Record Area', accelerator: store.get('shortcutRecord'), click: () => doRecordArea() },
       { type: 'separator' },
       { label: 'Edit Last Screenshot', click: () => { if (currentImagePath && fs.existsSync(currentImagePath)) openEditor(currentImagePath); } },
       { label: 'Open Save Folder', click: () => { shell.openPath(ensureSaveFolder()); } },
@@ -564,9 +801,36 @@ async function generateFilenameForImage(imagePath) {
 // IPC Handlers
 ipcMain.handle('copy-to-clipboard', (_, filePath) => {
   if (!filePath || !fs.existsSync(filePath)) return;
+  if (isVideoPath(filePath)) {
+    writeFileToClipboard(filePath);
+    return;
+  }
   const image = nativeImage.createFromPath(filePath);
   if (!image.isEmpty()) {
     clipboard.writeImage(image);
+  }
+});
+
+ipcMain.on('overlay-complete', (_, points) => {
+  const rect = normalizeRect(points.x1, points.y1, points.x2, points.y2);
+  if (!isValidRect(rect)) {
+    closeOverlayWindows();
+    return;
+  }
+  beginRegionRecording(rect);
+});
+
+ipcMain.on('overlay-cancel', () => {
+  closeOverlayWindows();
+});
+
+ipcMain.on('stop-recording', () => {
+  finishRecording();
+});
+
+ipcMain.handle('open-path', (_, filePath) => {
+  if (filePath && fs.existsSync(filePath)) {
+    return shell.openPath(filePath);
   }
 });
 
@@ -610,6 +874,14 @@ ipcMain.handle('dismiss-thumbnail', () => {
 
 ipcMain.on('start-drag', (event, filePath) => {
   if (!filePath || !fs.existsSync(filePath)) return;
+  if (isVideoPath(filePath)) {
+    const icon = nativeImage.createFromPath(path.join(__dirname, 'build/icon.png')).resize({ width: 64 });
+    event.sender.startDrag({
+      file: filePath,
+      icon: icon.isEmpty() ? nativeImage.createEmpty() : icon,
+    });
+    return;
+  }
   const image = nativeImage.createFromPath(filePath);
   if (image.isEmpty()) return;
   event.sender.startDrag({
@@ -806,6 +1078,7 @@ app.whenReady().then(() => {
       store.get('shortcutArea'),
       store.get('shortcutFullscreen'),
       store.get('shortcutWindow'),
+      store.get('shortcutRecord'),
     ].filter(Boolean);
     const missing = accels.filter((a) => {
       try {
@@ -843,8 +1116,21 @@ app.whenReady().then(() => {
   }, 4 * 60 * 60 * 1000);
 });
 
-app.on('will-quit', () => {
+app.on('will-quit', (event) => {
   globalShortcut.unregisterAll();
+  if (!quittingAfterRecord && isRecording()) {
+    event.preventDefault();
+    quittingAfterRecord = true;
+    finishRecording().finally(() => {
+      closeOverlayWindows();
+      closeRecordChrome();
+      cleanupAllTempFiles();
+      app.quit();
+    });
+    return;
+  }
+  closeOverlayWindows();
+  closeRecordChrome();
   cleanupAllTempFiles();
 });
 

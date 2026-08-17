@@ -40,6 +40,20 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('model-download-progress', (_, progress) => callback(progress));
   },
 
+  // Region recording
+  completeOverlaySelection: (points) => ipcRenderer.send('overlay-complete', points),
+  cancelOverlaySelection: () => ipcRenderer.send('overlay-cancel'),
+  stopRecording: () => ipcRenderer.send('stop-recording'),
+  onOverlayInit: (callback) => {
+    ipcRenderer.removeAllListeners('overlay-init');
+    ipcRenderer.on('overlay-init', (_, bounds) => callback(bounds));
+  },
+  onRecordTick: (callback) => {
+    ipcRenderer.removeAllListeners('record-tick');
+    ipcRenderer.on('record-tick', (_, label) => callback(label));
+  },
+  openPath: (filePath) => ipcRenderer.invoke('open-path', filePath),
+
   // Events from main — each replaces the previous listener to prevent leaks
   onAutoDismiss: (callback) => {
     ipcRenderer.removeAllListeners('auto-dismiss');
