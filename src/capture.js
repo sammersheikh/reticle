@@ -4,6 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const log = require('electron-log');
+const { buildRecordArgs } = require('./record-utils');
 
 // Track temp files for cleanup
 const tempFiles = new Set();
@@ -69,4 +70,66 @@ function cleanupAllTempFiles() {
   }
 }
 
-module.exports = { captureArea, captureFullscreen, captureWindow, cleanupTempFile, cleanupAllTempFiles };
+let recordChild = null;
+let recordExitPromise = null;
+
+function startRegionRecording(rect, destPath) {
+  if (recordChild) {
+    return Promise.reject(new Error('Already recording'));
+  }
+
+  const args = buildRecordArgs(rect, destPath);
+  log.info(`Starting region recording: screencapture ${args.join(' ')}`);
+  recordExitPromise = new Promise((resolve) => {
+    recordChild = execFile('screencapture', args, (error, _stdout, stderr) => {
+      recordChild = null;
+      recordExitPromise = null;
+      const stderrText = (stderr || '').trim();
+      if (error && stderrText) {
+        log.error(`screencapture video failed (exit ${error.code}): ${stderrText}`);
+      }
+
+      if (!fs.existsSync(destPath)) {
+        resolve(null);
+        return;
+      }
+      try {
+        const stat = fs.statSync(destPath);
+        if (stat.size < 100) {
+          cleanupTempFile(destPath);
+          resolve(null);
+          return;
+        }
+      } catch (err) {
+        log.error('Failed to stat recording:', err);
+        resolve(null);
+        return;
+      }
+      resolve(destPath);
+    });
+  });
+  return recordExitPromise;
+}
+
+function stopRegionRecording() {
+  if (recordChild && !recordChild.killed) {
+    log.info('Stopping region recording (SIGINT)');
+    recordChild.kill('SIGINT');
+  }
+  return recordExitPromise || Promise.resolve(null);
+}
+
+function isRecording() {
+  return !!recordChild;
+}
+
+module.exports = {
+  captureArea,
+  captureFullscreen,
+  captureWindow,
+  cleanupTempFile,
+  cleanupAllTempFiles,
+  startRegionRecording,
+  stopRegionRecording,
+  isRecording,
+};

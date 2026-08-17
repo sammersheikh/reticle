@@ -3,6 +3,7 @@ const shortcutMap = {
   'shortcut-area': 'shortcutArea',
   'shortcut-fullscreen': 'shortcutFullscreen',
   'shortcut-window': 'shortcutWindow',
+  'shortcut-record': 'shortcutRecord',
 };
 
 async function init() {
@@ -34,6 +35,7 @@ async function init() {
   document.getElementById('shortcut-area').value = prefs.shortcutArea || '';
   document.getElementById('shortcut-fullscreen').value = prefs.shortcutFullscreen || '';
   document.getElementById('shortcut-window').value = prefs.shortcutWindow || '';
+  document.getElementById('shortcut-record').value = prefs.shortcutRecord || '';
 }
 
 document.getElementById('btn-browse').addEventListener('click', async () => {
