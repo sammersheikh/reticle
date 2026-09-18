@@ -21,15 +21,14 @@ async function init() {
   document.getElementById('chain-timeout').value = String(prefs.chainTimeout || 60);
   document.getElementById('smart-naming').checked = prefs.smartNaming !== false; // default true
   document.getElementById('use-ai-model').checked = prefs.useAIModel || false;
+  document.getElementById('deepseek-api-key').value = prefs.deepseekApiKey || '';
+  updateDeepSeekStatus();
 
   // Load version info
   const appInfo = await window.api.getAppInfo();
   document.getElementById('version-text').textContent = `Reticle v${appInfo.version}`;
   const buildDate = new Date(appInfo.buildDate);
   document.getElementById('version-date').textContent = `Built ${buildDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
-
-  // Load model status
-  updateModelUI();
 
   // Load shortcut values
   document.getElementById('shortcut-area').value = prefs.shortcutArea || '';
@@ -84,70 +83,31 @@ document.getElementById('smart-naming').addEventListener('change', (e) => {
   window.api.setPreference('smartNaming', e.target.checked);
 });
 
-document.getElementById('use-ai-model').addEventListener('change', async (e) => {
+document.getElementById('use-ai-model').addEventListener('change', (e) => {
   window.api.setPreference('useAIModel', e.target.checked);
-  if (e.target.checked) {
-    const status = await window.api.getModelStatus();
-    if (status.status !== 'ready') {
-      startModelDownload();
-    }
-  }
+  updateDeepSeekStatus();
 });
 
-async function updateModelUI() {
-  const status = await window.api.getModelStatus();
+document.getElementById('deepseek-api-key').addEventListener('input', (e) => {
+  updateDeepSeekStatus();
+  window.api.setPreference('deepseekApiKey', e.target.value.trim());
+});
+
+function updateDeepSeekStatus() {
   const statusEl = document.getElementById('model-status');
-  const actionsEl = document.getElementById('model-actions');
-  const downloadBtn = document.getElementById('btn-download-model');
-  const deleteBtn = document.getElementById('btn-delete-model');
-  const progressContainer = document.getElementById('model-progress-container');
-
-  progressContainer.style.display = 'none';
-  actionsEl.style.display = 'flex';
-
-  if (status.status === 'ready') {
-    statusEl.textContent = `Model ready (${status.sizeMB}MB)`;
+  const enabled = document.getElementById('use-ai-model').checked;
+  const hasKey = document.getElementById('deepseek-api-key').value.trim().length > 0;
+  if (enabled && hasKey) {
+    statusEl.textContent = 'DeepSeek Flash will name screenshots. OCR is the fallback.';
     statusEl.className = 'model-status ready';
-    downloadBtn.style.display = 'none';
-    deleteBtn.style.display = 'inline-block';
-  } else {
-    statusEl.textContent = 'Model not downloaded — OCR naming is active';
+  } else if (enabled) {
+    statusEl.textContent = 'Add an API key, or naming stays on OCR.';
     statusEl.className = 'model-status';
-    downloadBtn.style.display = 'inline-block';
-    deleteBtn.style.display = 'none';
+  } else {
+    statusEl.textContent = 'OCR naming is active.';
+    statusEl.className = 'model-status';
   }
 }
-
-async function startModelDownload() {
-  const progressContainer = document.getElementById('model-progress-container');
-  const progressFill = document.getElementById('model-progress');
-  const progressText = document.getElementById('model-progress-text');
-  const actionsEl = document.getElementById('model-actions');
-  const statusEl = document.getElementById('model-status');
-
-  progressContainer.style.display = 'flex';
-  actionsEl.style.display = 'none';
-  statusEl.textContent = 'Downloading model...';
-  statusEl.className = 'model-status';
-
-  window.api.onModelProgress((progress) => {
-    progressFill.style.width = progress + '%';
-    progressText.textContent = progress + '%';
-  });
-
-  await window.api.downloadModel();
-  updateModelUI();
-}
-
-document.getElementById('btn-download-model').addEventListener('click', () => {
-  startModelDownload();
-});
-
-document.getElementById('btn-delete-model').addEventListener('click', async () => {
-  await window.api.deleteModel();
-  document.getElementById('use-ai-model').checked = false;
-  updateModelUI();
-});
 
 // Shortcut recording
 let recordingInput = null;

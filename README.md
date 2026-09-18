@@ -13,7 +13,8 @@ Reticle lives in your menu bar and replaces the default macOS screenshot workflo
 - Thumbnail preview appears briefly in the corner, then fades away
 
 **Annotate**
-- Full editor with arrows, rectangles, ovals, lines, freehand drawing, text, highlight, blur, counters, and crop
+- Full editor with arrows, rectangles, ovals, lines, freehand drawing, text, highlight, blur, counters, crop, and copy-region paste
+- Copy a region of one screenshot and paste it onto another as a movable stamp (S to select, Cmd+V to paste)
 - Change colors on selected objects — click a swatch to recolor any shape or text
 - Undo/redo with keyboard shortcuts and toolbar buttons
 - Custom rotation handles with visual indicators
@@ -30,7 +31,7 @@ Reticle lives in your menu bar and replaces the default macOS screenshot workflo
 - OCR extracts visible text from screenshots to generate meaningful filenames
 - Intelligent scoring prioritizes window titles and headings over code or UI noise
 - Falls back to timestamp when no text is found
-- Optional AI model support via Ollama (configurable in Preferences)
+- Optional DeepSeek Flash vision naming (API key in Preferences; OCR is the fallback)
 
 **Preferences**
 - Customizable keyboard shortcuts for all capture modes
@@ -88,6 +89,8 @@ Outputs a DMG to `dist/`.
 | Blur | B |
 | Counter | N |
 | Crop | C |
+| Copy region | S |
+| Paste region | Cmd+V |
 | Undo | Cmd+Z |
 | Redo | Cmd+Shift+Z |
 | Delete | Backspace |
@@ -99,6 +102,7 @@ Outputs a DMG to `dist/`.
 - **electron-store** — persistent preferences
 - **electron-builder** — app packaging and DMG creation
 - **macOS Vision framework** — on-device OCR for smart naming
+- **DeepSeek Flash** - optional vision naming via the Chat Completions API
 
 ## License
 

@@ -59,6 +59,7 @@
           <option value="blur">Blur (B)</option>
           <option value="counter">Counter (N)</option>
           <option value="crop">Crop (C)</option>
+          <option value="copy-region">Copy region (S)</option>
         </select>
       </div>
     </div>
@@ -110,21 +111,14 @@
       </div>
     </div>
     <div class="setting">
-      <label>AI Model (optional)</label>
+      <label>DeepSeek naming (optional)</label>
       <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 8px;">
         <label class="toggle-label">
           <input type="checkbox" id="use-ai-model">
-          <span>Use AI to intelligently name screenshots</span>
+          <span>Use DeepSeek Flash to name screenshots (OCR fallback)</span>
         </label>
-        <div id="model-status" class="model-status">Checking...</div>
-        <div id="model-progress-container" class="model-progress-container" style="display:none;">
-          <div class="model-progress-bar"><div id="model-progress" class="model-progress-fill"></div></div>
-          <span id="model-progress-text">0%</span>
-        </div>
-        <div id="model-actions" style="display:none;">
-          <button id="btn-download-model" class="model-btn">Download Model (~200MB)</button>
-          <button id="btn-delete-model" class="model-btn danger" style="display:none;">Remove Model</button>
-        </div>
+        <input type="password" id="deepseek-api-key" placeholder="DeepSeek API key" autocomplete="off" spellcheck="false">
+        <div id="model-status" class="model-status">OCR naming is active</div>
       </div>
     </div>
     <div class="section-header">Keyboard Shortcuts</div>

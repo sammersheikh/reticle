@@ -74,7 +74,8 @@ body {
   align-items: center;
 }
 
-.setting-row input[type="text"] {
+.setting-row input[type="text"],
+.setting-row input[type="password"] {
   flex: 1;
   background: var(--input);
   border: 1px solid var(--border);
@@ -86,7 +87,8 @@ body {
   transition: border-color 0.15s;
 }
 
-.setting-row input[type="text"]:focus {
+.setting-row input[type="text"]:focus,
+.setting-row input[type="password"]:focus {
   border-color: var(--ring);
   box-shadow: 0 0 0 2px hsl(240 5% 50% / 0.15);
 }

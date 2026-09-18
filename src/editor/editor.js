@@ -28,6 +28,8 @@ function initEditor() {
   let drawStart = null;
   let tempShape = null;
   let imageLoaded = false;
+  let copiedRegion = null;
+  let copyToastTimer = null;
 
   // Undo/Redo — stores {json, canvasWidth, canvasHeight} snapshots
   let undoStack = [];
@@ -400,6 +402,16 @@ function initEditor() {
 
     const pointer = canvas.getPointer(opt.e);
 
+    if (currentTool === 'copy-region' && drawStart) {
+      if (tempShape) {
+        canvas.remove(tempShape);
+        tempShape = null;
+      }
+      copySelectedRegion(drawStart, pointer);
+      drawStart = null;
+      return;
+    }
+
     if (currentTool === 'crop' && drawStart) {
       applyCrop(drawStart, pointer);
       if (tempShape) {
@@ -494,6 +506,18 @@ function initEditor() {
           fill: 'rgba(255, 255, 0, 0.4)',
           stroke: null,
           strokeWidth: 0,
+        });
+
+      case 'copy-region':
+        return new fabric.Rect({
+          left: width < 0 ? start.x + width : start.x,
+          top: height < 0 ? start.y + height : start.y,
+          width: Math.abs(width),
+          height: Math.abs(height),
+          fill: 'rgba(56, 189, 248, 0.18)',
+          stroke: '#38bdf8',
+          strokeWidth: 1,
+          strokeDashArray: [5, 5],
         });
 
       case 'blur':
@@ -692,6 +716,72 @@ function initEditor() {
     img.src = regionDataURL;
   }
 
+  // ── Copy region ──
+  function showCopyToast() {
+    const toast = document.getElementById('copy-toast');
+    if (!toast) return;
+    toast.hidden = false;
+    requestAnimationFrame(() => toast.classList.add('visible'));
+    if (copyToastTimer) clearTimeout(copyToastTimer);
+    copyToastTimer = setTimeout(() => {
+      toast.classList.remove('visible');
+      copyToastTimer = setTimeout(() => {
+        toast.hidden = true;
+      }, 200);
+    }, 1800);
+  }
+
+  function copySelectedRegion(start, end) {
+    const rect = CopyRegion.normalizeCopyRect(start, end, {
+      width: canvas.getWidth(),
+      height: canvas.getHeight(),
+    });
+    if (!rect) return;
+
+    canvas.discardActiveObject();
+    canvas.renderAll();
+
+    const dataURL = canvas.toDataURL({
+      format: 'png',
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+    });
+
+    copiedRegion = { dataURL, width: rect.width, height: rect.height };
+    window.api.copyImageToClipboard(dataURL);
+    showCopyToast();
+  }
+
+  function pasteCopiedRegion() {
+    if (!copiedRegion) return;
+
+    const layout = CopyRegion.makeStampLayout(
+      copiedRegion.width,
+      copiedRegion.height,
+      canvas.getWidth(),
+      canvas.getHeight()
+    );
+
+    fabric.Image.fromURL(copiedRegion.dataURL, (img) => {
+      if (!img) return;
+      img.set({
+        left: layout.left,
+        top: layout.top,
+        scaleX: layout.scale,
+        scaleY: layout.scale,
+        selectable: true,
+        evented: true,
+      });
+      canvas.add(img);
+      canvas.setActiveObject(img);
+      canvas.renderAll();
+      saveState();
+      setTool('select');
+    });
+  }
+
   // ── Crop ──
   function applyCrop(start, end) {
     const left = Math.round(Math.min(start.x, end.x));
@@ -744,6 +834,12 @@ function initEditor() {
       return;
     }
 
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
+      e.preventDefault();
+      pasteCopiedRegion();
+      return;
+    }
+
     // Delete selected object
     if (e.key === 'Backspace' || e.key === 'Delete') {
       e.preventDefault();
@@ -775,6 +871,7 @@ function initEditor() {
         b: 'blur',
         n: 'counter',
         c: 'crop',
+        s: 'copy-region',
       };
 
       const tool = shortcuts[e.key.toLowerCase()];

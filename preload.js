@@ -31,15 +31,6 @@ contextBridge.exposeInMainWorld('api', {
   validateShortcut: (accelerator) => ipcRenderer.invoke('validate-shortcut', accelerator),
   getAppInfo: () => ipcRenderer.invoke('get-app-info'),
 
-  // AI Model
-  getModelStatus: () => ipcRenderer.invoke('get-model-status'),
-  downloadModel: () => ipcRenderer.invoke('download-model'),
-  deleteModel: () => ipcRenderer.invoke('delete-model'),
-  onModelProgress: (callback) => {
-    ipcRenderer.removeAllListeners('model-download-progress');
-    ipcRenderer.on('model-download-progress', (_, progress) => callback(progress));
-  },
-
   // Region recording
   completeOverlaySelection: (points) => ipcRenderer.send('overlay-complete', points),
   cancelOverlaySelection: () => ipcRenderer.send('overlay-cancel'),
