@@ -1,3 +1,7 @@
+const { ignoreEpipe, shouldLogToConsole } = require('./src/stdio-guard');
+ignoreEpipe(process.stdout);
+ignoreEpipe(process.stderr);
+
 const {
   app,
   BrowserWindow,
@@ -16,6 +20,9 @@ const {
 const path = require('path');
 const fs = require('fs');
 const log = require('electron-log');
+if (!shouldLogToConsole()) {
+  log.transports.console.level = false;
+}
 const { captureArea, captureFullscreen, captureWindow, cleanupAllTempFiles, startRegionRecording, stopRegionRecording, isRecording } = require('./src/capture');
 const { generateSmartFilename, getModelStatus, downloadModel, deleteModel } = require('./src/smart-name');
 const { normalizeRect, isValidRect, recordingFilename, formatTimer, placeHud, isVideoPath } = require('./src/record-utils');
