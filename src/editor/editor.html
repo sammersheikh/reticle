@@ -53,6 +53,10 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14h14"/><path d="M18 22V8H4"/></svg>
         <span>C</span>
       </button>
+      <button class="tool-btn" data-tool="copy-region" title="Copy region (S)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3 2"/></svg>
+        <span>S</span>
+      </button>
     </div>
     <div class="tool-group tool-separator">
       <button class="action-icon-btn" id="btn-undo" title="Undo (⌘Z)">
@@ -106,6 +110,7 @@
   <!-- Canvas Container -->
   <div id="canvas-container">
     <canvas id="canvas"></canvas>
+    <div id="copy-toast" hidden>Copied. ⌘V to paste</div>
   </div>
 
   <!-- Bottom Action Bar -->
@@ -131,6 +136,7 @@
     </div>
   </div>
 
+  <script src="../copy-region.js"></script>
   <script src="editor.js"></script>
 </body>
 </html>

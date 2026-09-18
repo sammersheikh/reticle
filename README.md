@@ -13,7 +13,8 @@ Reticle lives in your menu bar and replaces the default macOS screenshot workflo
 - Thumbnail preview appears briefly in the corner, then fades away
 
 **Annotate**
-- Full editor with arrows, rectangles, ovals, lines, freehand drawing, text, highlight, blur, counters, and crop
+- Full editor with arrows, rectangles, ovals, lines, freehand drawing, text, highlight, blur, counters, crop, and copy-region paste
+- Copy a region of one screenshot and paste it onto another as a movable stamp (S to select, Cmd+V to paste)
 - Change colors on selected objects — click a swatch to recolor any shape or text
 - Undo/redo with keyboard shortcuts and toolbar buttons
 - Custom rotation handles with visual indicators
@@ -88,6 +89,8 @@ Outputs a DMG to `dist/`.
 | Blur | B |
 | Counter | N |
 | Crop | C |
+| Copy region | S |
+| Paste region | Cmd+V |
 | Undo | Cmd+Z |
 | Redo | Cmd+Shift+Z |
 | Delete | Backspace |
