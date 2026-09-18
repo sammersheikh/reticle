@@ -31,7 +31,7 @@ Reticle lives in your menu bar and replaces the default macOS screenshot workflo
 - OCR extracts visible text from screenshots to generate meaningful filenames
 - Intelligent scoring prioritizes window titles and headings over code or UI noise
 - Falls back to timestamp when no text is found
-- Optional AI model support via Ollama (configurable in Preferences)
+- Optional DeepSeek Flash vision naming (API key in Preferences; OCR is the fallback)
 
 **Preferences**
 - Customizable keyboard shortcuts for all capture modes
@@ -102,6 +102,7 @@ Outputs a DMG to `dist/`.
 - **electron-store** — persistent preferences
 - **electron-builder** — app packaging and DMG creation
 - **macOS Vision framework** — on-device OCR for smart naming
+- **DeepSeek Flash** - optional vision naming via the Chat Completions API
 
 ## License
 

@@ -24,7 +24,8 @@ if (!shouldLogToConsole()) {
   log.transports.console.level = false;
 }
 const { captureArea, captureFullscreen, captureWindow, cleanupAllTempFiles, startRegionRecording, stopRegionRecording, isRecording } = require('./src/capture');
-const { generateSmartFilename, getModelStatus, downloadModel, deleteModel } = require('./src/smart-name');
+const { generateSmartFilename } = require('./src/smart-name');
+const { resolveApiKey } = require('./src/deepseek-name');
 const { normalizeRect, isValidRect, recordingFilename, formatTimer, placeHud, isVideoPath } = require('./src/record-utils');
 const Store = require('electron-store');
 const { autoUpdater } = require('electron-updater');
@@ -40,6 +41,7 @@ const store = new Store({
     autoSave: false,
     smartNaming: true,
     useAIModel: false,
+    deepseekApiKey: '',
     screenshotChaining: true,
     chainTimeout: 60,
     shortcutArea: 'CommandOrControl+Shift+4',
@@ -797,7 +799,13 @@ function generateFilename() {
 async function generateFilenameForImage(imagePath) {
   if (store.get('smartNaming')) {
     try {
-      return await generateSmartFilename(imagePath);
+      return await generateSmartFilename(imagePath, {
+        useAI: store.get('useAIModel'),
+        apiKey: resolveApiKey({
+          stored: store.get('deepseekApiKey'),
+          env: process.env.DEEPSEEK_API_KEY,
+        }),
+      });
     } catch (err) {
       console.error('Smart naming error:', err);
     }
@@ -1006,25 +1014,6 @@ ipcMain.handle('validate-shortcut', (_, accelerator) => {
     registerShortcuts();
     return false;
   }
-});
-
-ipcMain.handle('get-model-status', () => {
-  return getModelStatus();
-});
-
-ipcMain.handle('download-model', async () => {
-  await downloadModel((progress) => {
-    if (preferencesWindow) {
-      preferencesWindow.webContents.send('model-download-progress', progress);
-    }
-  });
-  return getModelStatus();
-});
-
-ipcMain.handle('delete-model', () => {
-  deleteModel();
-  store.set('useAIModel', false);
-  return getModelStatus();
 });
 
 ipcMain.handle('get-app-info', () => {
