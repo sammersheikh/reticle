@@ -1,329 +1,351 @@
-/* shadcn/ui inspired dark theme — matches editor */
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
+/* Reticle Preferences
+   Built on the shared design system in ../shared/theme.css.
+   Dark only. Fixed 480x800 window with hiddenInset traffic lights. */
 
 :root {
-  --background: hsl(240 6% 10%);
-  --foreground: hsl(0 0% 98%);
-  --card: hsl(240 5% 13%);
-  --muted: hsl(240 4% 20%);
-  --muted-foreground: hsl(240 5% 55%);
-  --border: hsl(240 4% 20%);
-  --input: hsl(240 4% 16%);
-  --primary: hsl(0 0% 98%);
-  --primary-foreground: hsl(240 5.9% 10%);
-  --accent: hsl(240 4% 18%);
-  --ring: hsl(240 5% 50%);
-  --radius: 0.5rem;
+  color-scheme: dark;
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; transform: scale(0.97); }
-  to { opacity: 1; transform: scale(1); }
+html,
+body {
+  height: 100%;
+  overflow: hidden;
 }
 
 body {
   background: var(--background);
-  color: var(--foreground);
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
-  font-size: 14px;
-  line-height: 1.5;
+}
+
+.prefs {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  -webkit-font-smoothing: antialiased;
-  animation: fadeIn 0.2s ease-out;
 }
 
-#titlebar {
-  -webkit-app-region: drag;
-  padding: 16px 16px 12px;
-  padding-left: 80px;
-  font-size: 15px;
+/* ── Title bar (drag region clears the traffic lights) ───── */
+
+.prefs__titlebar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 20px 10px;
+  padding-left: 78px;
+}
+
+.prefs__mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: var(--radius-xs);
+  background: var(--brand-muted);
+  color: var(--brand);
+}
+.prefs__mark svg {
+  width: 13px;
+  height: 13px;
+}
+
+.prefs__title {
+  font-size: var(--text-lg);
   font-weight: 600;
-  color: var(--foreground);
   letter-spacing: -0.01em;
 }
 
-#content {
-  flex: 1;
-  padding: 0 20px 20px;
-  overflow-y: auto;
+/* ── Section nav ─────────────────────────────────────────── */
+
+.prefs__nav {
+  flex: none;
+  padding: 0 20px 14px;
 }
 
-.setting {
-  margin-bottom: 20px;
-}
-
-.setting label {
-  display: block;
-  margin-bottom: 6px;
-  color: var(--muted-foreground);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.setting-row {
+#prefs-nav {
   display: flex;
-  gap: 8px;
-  align-items: center;
+  width: 100%;
 }
-
-.setting-row input[type="text"],
-.setting-row input[type="password"] {
+#prefs-nav .segmented__item {
   flex: 1;
-  background: var(--input);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 8px 12px;
+  justify-content: center;
+}
+
+/* ── Panes ───────────────────────────────────────────────── */
+
+.prefs__panes {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.pane {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 0 20px 18px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.group > .eyebrow {
+  padding-left: 4px;
+}
+
+/* ── Cards ───────────────────────────────────────────────── */
+
+.card--list {
+  padding: 5px;
+}
+
+/* Inset hairline between adjacent settings rows, macOS style */
+.card--list > .row + .row:not(.row--field) {
+  position: relative;
+}
+.card--list > .row + .row:not(.row--field)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  background: var(--hairline);
+}
+
+/* ── Rows ────────────────────────────────────────────────── */
+
+.row {
+  min-height: 42px;
+  padding: 6px 10px;
+}
+
+.row__title,
+.row__sub {
+  display: block;
+}
+
+.row--interactive {
+  width: 100%;
+  text-align: left;
+}
+
+.row--field {
+  gap: 8px;
+}
+.row--field .text-input {
+  flex: 1;
+}
+
+.row__chevron {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--faint-foreground);
+  transition:
+    transform var(--duration-quick) var(--ease-smooth-out),
+    color var(--duration-quick) var(--ease-smooth-out);
+}
+.row--interactive:hover .row__chevron {
   color: var(--foreground);
-  font-size: 13px;
-  outline: none;
-  transition: border-color 0.15s;
+  transform: translateX(2px);
+}
+.row__chevron svg {
+  width: 15px;
+  height: 15px;
 }
 
-.setting-row input[type="text"]:focus,
-.setting-row input[type="password"]:focus {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 2px hsl(240 5% 50% / 0.15);
+/* ── Fields ──────────────────────────────────────────────── */
+
+.select-input {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23888894' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+}
+.select-input--compact {
+  width: auto;
+  min-width: 112px;
+  max-width: 156px;
+  flex: none;
 }
 
-.setting-row input[type="color"] {
-  width: 36px;
-  height: 36px;
-  border: none;
-  border-radius: var(--radius);
-  cursor: pointer;
+.color-field {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+}
+.color-field input[type="color"] {
+  width: 28px;
+  height: 28px;
   padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   background: none;
+  cursor: pointer;
 }
-
-.setting-row input[type="color"]::-webkit-color-swatch-wrapper {
+.color-field input[type="color"]::-webkit-color-swatch-wrapper {
   padding: 2px;
 }
-
-.setting-row input[type="color"]::-webkit-color-swatch {
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) - 2px);
+.color-field input[type="color"]::-webkit-color-swatch {
+  border: none;
+  border-radius: 5px;
 }
-
 #color-label {
+  font-size: var(--text-sm);
   color: var(--muted-foreground);
-  font-family: 'SF Mono', 'Fira Code', monospace;
-  font-size: 13px;
+  min-width: 58px;
 }
 
-.setting-row select {
-  background: var(--input);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 8px 12px;
-  color: var(--foreground);
-  font-size: 13px;
-  outline: none;
-  transition: border-color 0.15s;
-  -webkit-appearance: none;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='2 4 6 8 10 4'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  padding-right: 30px;
-}
+/* ── Shortcut keycap fields ──────────────────────────────── */
 
-.setting-row select:focus {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 2px hsl(240 5% 50% / 0.15);
-}
-
-.setting-row button, #btn-browse {
-  padding: 8px 16px;
-  background: var(--accent);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--foreground);
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  transition: background 0.15s;
-}
-
-.setting-row button:hover {
-  background: var(--muted);
-}
-
-.section-header {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--foreground);
-  margin-top: 4px;
-  margin-bottom: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-  letter-spacing: -0.01em;
-}
-
-.toggle-label {
+.shortcut-control {
   display: flex;
   align-items: center;
-  gap: 10px;
-  cursor: pointer;
-  color: var(--foreground);
-  font-size: 13px;
-  font-weight: 400;
-  text-transform: none;
+  gap: 8px;
+  flex: none;
 }
 
-.toggle-label input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--primary);
-  cursor: pointer;
-  border-radius: 4px;
-}
-
-.shortcut-input {
-  flex: 1;
+.shortcut-field {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 100px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
   background: var(--input);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 8px 12px;
-  color: var(--foreground);
-  font-size: 13px;
-  font-family: 'SF Mono', 'Fira Code', monospace;
-  cursor: pointer;
-  outline: none;
-  transition: border-color 0.15s;
+  border: 1px solid var(--hairline);
+  border-bottom-width: 2px;
+  border-bottom-color: var(--border-strong);
+  box-shadow: 0 1px 0 hsl(0 0% 0% / 0.2);
+  transition:
+    border-color var(--duration-quick) var(--ease-smooth-out),
+    box-shadow var(--duration-quick) var(--ease-smooth-out),
+    background var(--duration-quick) var(--ease-smooth-out);
 }
-
-.shortcut-input.recording {
-  border-color: hsl(240 5% 50%);
-  background: hsl(240 6% 14%);
-  color: hsl(240 5% 70%);
-  box-shadow: 0 0 0 2px hsl(240 5% 50% / 0.15);
+.shortcut-field:hover {
+  border-color: var(--border-strong);
 }
-
-.shortcut-record {
-  padding: 8px 16px;
-  background: var(--accent);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--foreground);
-  cursor: pointer;
-  font-size: 13px;
+.shortcut-field.is-recording {
+  background: var(--brand-muted);
+  border-color: var(--brand);
+  border-bottom-width: 1px;
+  box-shadow: 0 0 0 3px var(--ring);
+  animation: shortcut-pulse 1.4s var(--ease-in-out) infinite;
+}
+@keyframes shortcut-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px var(--ring);
+  }
+  50% {
+    box-shadow: 0 0 0 5px hsl(210 100% 62% / 0.16);
+  }
+}
+.shortcut-field__placeholder {
+  font-size: var(--text-sm);
+  color: var(--faint-foreground);
+}
+.shortcut-field__prompt {
+  font-size: var(--text-sm);
   font-weight: 500;
-  white-space: nowrap;
-  transition: background 0.15s;
+  color: var(--brand);
+}
+.shortcut-field .kbd-group {
+  pointer-events: none;
+}
+.shortcut-field .kbd {
+  background: var(--card-hover);
+  color: var(--foreground);
+}
+.shortcut-row.is-recording {
+  background: var(--brand-muted);
 }
 
-.shortcut-record:hover {
-  background: var(--muted);
-}
-
-.shortcut-record.recording {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--primary-foreground);
-}
+/* ── Naming status ───────────────────────────────────────── */
 
 .model-status {
-  font-size: 12px;
+  display: block;
+  padding: 5px 10px 8px;
+  font-size: var(--text-sm);
   color: var(--muted-foreground);
-  padding: 4px 0;
 }
-
 .model-status.ready {
-  color: hsl(142 71% 45%);
+  color: var(--success);
 }
 
-.model-progress-container {
+/* ── About ───────────────────────────────────────────────── */
+
+.about-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 26px 20px 22px;
+}
+.about-hero__mark {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-lg);
+  background: var(--brand-muted);
+  color: var(--brand);
+  box-shadow: var(--shadow-inset-hairline);
+}
+.about-hero__name {
+  font-size: var(--text-xl);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.about-hero__version {
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+.about-hero__date {
+  margin-top: 6px;
+  font-size: var(--text-sm);
+  color: var(--faint-foreground);
+}
+
+/* ── Notes and footer ────────────────────────────────────── */
+
+.pane-note {
+  padding: 0 4px;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.prefs__footer {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-
-.model-progress-bar {
-  flex: 1;
-  height: 6px;
-  background: var(--input);
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.model-progress-fill {
-  height: 100%;
-  width: 0%;
-  background: var(--primary);
-  border-radius: 3px;
-  transition: width 0.2s;
-}
-
-.model-progress-container span {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  min-width: 32px;
-}
-
-.model-btn {
-  padding: 6px 14px;
-  background: var(--accent);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--foreground);
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 500;
-  transition: background 0.15s;
-  margin-right: 8px;
-}
-
-.model-btn:hover {
-  background: var(--muted);
-}
-
-.model-btn.danger {
-  color: hsl(0 62.8% 60%);
-  border-color: hsl(0 30% 25%);
-}
-
-.model-btn.danger:hover {
-  background: hsl(0 62.8% 30.6% / 0.15);
-}
-
-#version-bar {
-  padding: 8px 20px;
-  display: flex;
   justify-content: space-between;
-  align-items: center;
-  font-size: 11px;
-  color: var(--muted-foreground);
-  opacity: 0.7;
+  gap: 12px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--hairline);
+  background: var(--background);
 }
 
-#footer {
-  padding: 12px 20px;
-  border-top: 1px solid var(--border);
-  display: flex;
-  justify-content: flex-end;
+.prefs__hint {
+  font-size: var(--text-sm);
+  color: var(--faint-foreground);
 }
 
-#btn-close {
-  padding: 8px 24px;
-  background: var(--primary);
-  border: none;
-  border-radius: var(--radius);
-  color: var(--primary-foreground);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: opacity 0.15s;
-}
-
-#btn-close:hover {
-  opacity: 0.9;
+@media (prefers-reduced-motion: reduce) {
+  .shortcut-field.is-recording {
+    animation: none;
+  }
 }

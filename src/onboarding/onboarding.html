@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Welcome to Reticle</title>
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <link rel="stylesheet" href="onboarding.css" />
+</head>
+<body>
+  <section id="onboarding" class="t-modal window window--vibrant" role="dialog" aria-label="Welcome to Reticle">
+
+    <header class="ob__top window__drag">
+      <div class="ob__brand">
+        <span class="ob__brand-mark" id="ob-mark" aria-hidden="true"></span>
+        <span class="ob__brand-name">Reticle</span>
+      </div>
+      <div class="ob__dots" id="dots" aria-hidden="true"></div>
+      <button class="btn btn--ghost btn--sm" id="btn-skip">Skip</button>
+    </header>
+
+    <div class="ob__viewport" id="viewport">
+
+      <section class="ob__page" data-page="welcome" aria-label="Welcome">
+        <div class="ob__visual">
+          <div class="demo demo--welcome">
+            <span class="demo__mark" id="demo-mark" aria-hidden="true"></span>
+            <span class="demo__chip demo__chip--area">⌘⇧4 Area</span>
+            <span class="demo__chip demo__chip--window">⌘⇧5 Window</span>
+            <span class="demo__chip demo__chip--record"><i></i>Record</span>
+          </div>
+        </div>
+        <div class="ob__copy">
+          <div class="eyebrow">Welcome</div>
+          <h1 class="ob__title display">Screenshots that keep up with you</h1>
+          <p class="ob__body">Reticle lives in your menu bar and turns the macOS capture flow into one motion: press a shortcut, grab what you need, and it is already on your clipboard. Annotate only when you want to.</p>
+        </div>
+      </section>
+
+      <section class="ob__page" data-page="capture" aria-label="Capture">
+        <div class="ob__visual">
+          <div class="demo demo--capture">
+            <div class="demo__screen">
+              <span class="demo__screen-bar"></span>
+              <span class="demo__screen-bar demo__screen-bar--w2"></span>
+              <span class="demo__screen-bar demo__screen-bar--w3"></span>
+            </div>
+            <div class="demo__selection">
+              <i class="demo__handle demo__handle--tl"></i>
+              <i class="demo__handle demo__handle--tr"></i>
+              <i class="demo__handle demo__handle--bl"></i>
+              <i class="demo__handle demo__handle--br"></i>
+              <span class="demo__size mono">1280 × 720</span>
+            </div>
+          </div>
+        </div>
+        <div class="ob__copy">
+          <div class="eyebrow">Capture</div>
+          <h1 class="ob__title display">Grab any part of the screen</h1>
+          <p class="ob__body">Area, fullscreen, and window capture, each with its own shortcut. The shot copies instantly and a thumbnail fades in, so you can keep working and paste when ready.</p>
+          <div class="ob__keys">
+            <span class="ob__key-row"><span class="kbd-group" data-keys="shortcutArea"></span><span>Capture area</span></span>
+            <span class="ob__key-row"><span class="kbd-group" data-keys="shortcutWindow"></span><span>Capture window</span></span>
+            <span class="ob__key-row"><span class="kbd-group" data-keys="shortcutRecord"></span><span>Record area</span></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="ob__page" data-page="annotate" aria-label="Annotate">
+        <div class="ob__visual">
+          <div class="demo demo--annotate">
+            <div class="demo__toolbar">
+              <span class="demo__tool" data-tool="pointer"></span>
+              <span class="demo__tool" data-tool="squareShape"></span>
+              <span class="demo__tool demo__tool--active" data-tool="arrowRight"></span>
+              <span class="demo__tool" data-tool="type"></span>
+              <span class="demo__tool" data-tool="highlight"></span>
+              <span class="demo__tool" data-tool="blur"></span>
+            </div>
+            <div class="demo__canvas">
+              <span class="demo__canvas-line"></span>
+              <span class="demo__canvas-line demo__canvas-line--short"></span>
+              <span class="demo__highlight"></span>
+              <svg class="demo__arrow" viewBox="0 0 120 60" fill="none" aria-hidden="true">
+                <path d="M6 52 C 38 48, 66 34, 104 12" stroke="currentColor" stroke-width="4" stroke-linecap="round" />
+                <path d="M88 8 L 106 11 L 99 27" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+          </div>
+        </div>
+        <div class="ob__copy">
+          <div class="eyebrow">Annotate</div>
+          <h1 class="ob__title display">Mark it up without leaving Reticle</h1>
+          <p class="ob__body">Open the editor for arrows, shapes, text, highlight, blur, counters, and crop. Changes are remembered per screenshot, and copy-region lets you lift a piece of one shot onto another.</p>
+        </div>
+      </section>
+
+      <section class="ob__page" data-page="flow" aria-label="Workflow">
+        <div class="ob__visual">
+          <div class="demo demo--flow">
+            <div class="demo__stack">
+              <span class="demo__card demo__card--3"></span>
+              <span class="demo__card demo__card--2"></span>
+              <span class="demo__card demo__card--1">
+                <span class="demo__card-line"></span>
+                <span class="demo__card-line demo__card-line--short"></span>
+              </span>
+              <span class="demo__count t-badge-pop">3</span>
+            </div>
+            <span class="demo__filename mono" id="demo-filename">Screenshot 2026-09-19.png</span>
+          </div>
+        </div>
+        <div class="ob__copy">
+          <div class="eyebrow">Workflow</div>
+          <h1 class="ob__title display">Chain captures, name them smartly</h1>
+          <p class="ob__body">Take a run of screenshots and they queue instead of replacing each other. Reticle reads the visible text to suggest a real filename, so your folder stays searchable.</p>
+        </div>
+      </section>
+
+      <section class="ob__page" data-page="permission" aria-label="Screen Recording permission">
+        <div class="ob__visual">
+          <div class="demo demo--permission">
+            <span class="demo__shield" id="demo-shield" aria-hidden="true"></span>
+            <div class="permission-card card">
+              <div class="permission-row">
+                <span class="row__icon row__icon--brand" id="perm-icon"></span>
+                <div class="row__text">
+                  <div class="row__title">Screen Recording</div>
+                  <div class="row__sub">Required to capture and record</div>
+                </div>
+                <span class="permission-status" id="perm-status" data-status="unknown">Checking…</span>
+                <button class="btn btn--sm btn--primary" id="perm-grant">Grant</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="ob__copy">
+          <div class="eyebrow">Setup</div>
+          <h1 class="ob__title display">One permission to go</h1>
+          <p class="ob__body">macOS asks for Screen Recording before any app can see your screen. Grant it once and Reticle works silently from the menu bar. You can revoke it any time in System Settings.</p>
+        </div>
+      </section>
+
+      <section class="ob__page" data-page="ready" aria-label="Ready">
+        <div class="ob__visual">
+          <div class="demo demo--ready">
+            <span class="demo__check" id="demo-check" aria-hidden="true"></span>
+            <span class="demo__ready-label">Ready in the menu bar</span>
+          </div>
+        </div>
+        <div class="ob__copy">
+          <div class="eyebrow">You&#8217;re ready</div>
+          <h1 class="ob__title display">Take your first capture</h1>
+          <p class="ob__body">Press your capture shortcut, or click the Reticle icon in the menu bar. The panel has every mode, your last screenshot, and a replayable feature tour.</p>
+        </div>
+      </section>
+
+    </div>
+
+    <footer class="ob__footer">
+      <button class="icon-btn" id="btn-back" title="Back" aria-label="Back">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <span class="ob__step-label" id="step-label"></span>
+      <div class="ob__footer-spacer"></div>
+      <button class="btn btn--ghost btn--sm" id="btn-tour" hidden>Take the full tour</button>
+      <button class="btn btn--primary" id="btn-next">Next</button>
+    </footer>
+
+  </section>
+
+  <script src="../shared/icons.js"></script>
+  <script src="../shared/ui.js"></script>
+  <script src="onboarding.js"></script>
+</body>
+</html>

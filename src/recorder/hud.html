@@ -1,15 +1,18 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8">
+  <title>Reticle recording HUD</title>
+  <link rel="stylesheet" href="../shared/theme.css">
   <link rel="stylesheet" href="hud.css">
 </head>
 <body>
   <div id="hud">
-    <span id="dot"></span>
+    <span id="dot" aria-hidden="true"></span>
     <span id="timer">00:00</span>
     <button id="btn-stop" title="Stop recording">Stop</button>
   </div>
+  <script src="../shared/icons.js"></script>
   <script src="hud.js"></script>
 </body>
 </html>

@@ -1,163 +1,304 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
+  <meta charset="UTF-8" />
+  <meta name="color-scheme" content="dark" />
   <title>Reticle Preferences</title>
-  <link rel="stylesheet" href="preferences.css">
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <link rel="stylesheet" href="preferences.css" />
 </head>
 <body>
-  <div id="titlebar">Preferences</div>
-  <div id="content">
-    <div class="setting">
-      <label>Save Folder</label>
-      <div class="setting-row">
-        <input type="text" id="save-folder" readonly>
-        <button id="btn-browse">Browse...</button>
+  <div class="prefs">
+    <header class="prefs__titlebar window__drag">
+      <span class="prefs__mark" id="prefs-mark" aria-hidden="true"></span>
+      <h1 class="prefs__title">Preferences</h1>
+    </header>
+
+    <nav class="prefs__nav" aria-label="Preferences sections">
+      <div class="segmented" id="prefs-nav" role="tablist">
+        <span class="segmented__pill" aria-hidden="true"></span>
+        <button class="segmented__item" role="tab" data-value="general" aria-selected="true">General</button>
+        <button class="segmented__item" role="tab" data-value="naming" aria-selected="false">Naming</button>
+        <button class="segmented__item" role="tab" data-value="shortcuts" aria-selected="false">Shortcuts</button>
+        <button class="segmented__item" role="tab" data-value="about" aria-selected="false">About</button>
       </div>
-    </div>
-    <div class="setting">
-      <label>Default Annotation Color</label>
-      <div class="setting-row">
-        <input type="color" id="default-color" value="#ff0000">
-        <span id="color-label">#ff0000</span>
-      </div>
-    </div>
-    <div class="setting">
-      <label>Default Stroke Width</label>
-      <div class="setting-row">
-        <select id="default-stroke">
-          <option value="2">Thin (2px)</option>
-          <option value="4" selected>Medium (4px)</option>
-          <option value="8">Thick (8px)</option>
-        </select>
-      </div>
-    </div>
-    <div class="setting">
-      <label>Default Font Size</label>
-      <div class="setting-row">
-        <select id="default-font-size">
-          <option value="14">14px</option>
-          <option value="18">18px</option>
-          <option value="24" selected>24px</option>
-          <option value="32">32px</option>
-          <option value="48">48px</option>
-        </select>
-      </div>
-    </div>
-    <div class="setting">
-      <label>Default Annotation Tool</label>
-      <div class="setting-row">
-        <select id="default-tool">
-          <option value="select">Select (V)</option>
-          <option value="arrow">Arrow (A)</option>
-          <option value="rect">Rectangle (R)</option>
-          <option value="oval">Oval (O)</option>
-          <option value="line">Line (L)</option>
-          <option value="freehand">Freehand (P)</option>
-          <option value="text">Text (T)</option>
-          <option value="highlight">Highlight (H)</option>
-          <option value="blur">Blur (B)</option>
-          <option value="counter">Counter (N)</option>
-          <option value="crop">Crop (C)</option>
-          <option value="copy-region">Copy region (S)</option>
-        </select>
-      </div>
-    </div>
-    <div class="setting">
-      <label>Right-Click to Select</label>
-      <div class="setting-row">
-        <label class="toggle-label">
-          <input type="checkbox" id="right-click-select" checked>
-          <span>Right-click in the editor switches to the Select tool</span>
-        </label>
-      </div>
-    </div>
-    <div class="setting">
-      <label>Screenshot Chaining</label>
-      <div class="setting-row">
-        <label class="toggle-label">
-          <input type="checkbox" id="screenshot-chaining" checked>
-          <span>Capture multiple screenshots and paste all at once</span>
-        </label>
-      </div>
-      <div class="setting-row" style="margin-top: 8px;">
-        <label style="color: var(--muted-foreground); font-size: 13px; font-weight: 500;">Queue timeout:</label>
-        <select id="chain-timeout">
-          <option value="15">15 seconds</option>
-          <option value="30">30 seconds</option>
-          <option value="60" selected>1 minute</option>
-          <option value="120">2 minutes</option>
-          <option value="300">5 minutes</option>
-        </select>
-      </div>
-    </div>
-    <div class="setting">
-      <label>Auto-Save to Folder</label>
-      <div class="setting-row">
-        <label class="toggle-label">
-          <input type="checkbox" id="auto-save">
-          <span>Automatically save screenshots to save folder</span>
-        </label>
-      </div>
-    </div>
-    <div class="section-header">Smart Naming</div>
-    <div class="setting">
-      <label>Screenshot Names</label>
-      <div class="setting-row">
-        <label class="toggle-label">
-          <input type="checkbox" id="smart-naming" checked>
-          <span>Use OCR to name screenshots from visible text</span>
-        </label>
-      </div>
-    </div>
-    <div class="setting">
-      <label>DeepSeek naming (optional)</label>
-      <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 8px;">
-        <label class="toggle-label">
-          <input type="checkbox" id="use-ai-model">
-          <span>Use DeepSeek Flash to name screenshots (OCR fallback)</span>
-        </label>
-        <input type="password" id="deepseek-api-key" placeholder="DeepSeek API key" autocomplete="off" spellcheck="false">
-        <div id="model-status" class="model-status">OCR naming is active</div>
-      </div>
-    </div>
-    <div class="section-header">Keyboard Shortcuts</div>
-    <div class="setting">
-      <label>Capture Area</label>
-      <div class="setting-row">
-        <input type="text" class="shortcut-input" id="shortcut-area" readonly placeholder="Click to record...">
-        <button class="shortcut-record" data-target="shortcut-area">Record</button>
-      </div>
-    </div>
-    <div class="setting">
-      <label>Capture Fullscreen</label>
-      <div class="setting-row">
-        <input type="text" class="shortcut-input" id="shortcut-fullscreen" readonly placeholder="Click to record...">
-        <button class="shortcut-record" data-target="shortcut-fullscreen">Record</button>
-      </div>
-    </div>
-    <div class="setting">
-      <label>Capture Window</label>
-      <div class="setting-row">
-        <input type="text" class="shortcut-input" id="shortcut-window" readonly placeholder="Click to record...">
-        <button class="shortcut-record" data-target="shortcut-window">Record</button>
-      </div>
-    </div>
-    <div class="setting">
-      <label>Record Area</label>
-      <div class="setting-row">
-        <input type="text" class="shortcut-input" id="shortcut-record" readonly placeholder="Click to record...">
-        <button class="shortcut-record" data-target="shortcut-record">Record</button>
-      </div>
-    </div>
+    </nav>
+
+    <main class="prefs__panes">
+      <!-- ── General ─────────────────────────────────────────── -->
+      <section class="pane t-page t-stagger" data-pane="general" role="tabpanel" aria-label="General">
+        <div class="group">
+          <div class="eyebrow">Captures</div>
+          <div class="card card--list">
+            <div class="row">
+              <div class="row__text">
+                <div class="row__title">Save Folder</div>
+                <div class="row__sub">Where captures are saved</div>
+              </div>
+              <button class="btn btn--secondary btn--sm" id="btn-browse">Browse</button>
+            </div>
+            <div class="row row--field">
+              <input type="text" class="text-input mono" id="save-folder" readonly placeholder="Choose a folder" />
+            </div>
+            <div class="row">
+              <div class="row__text">
+                <div class="row__title">Auto-Save to Folder</div>
+                <div class="row__sub">Silently save every capture</div>
+              </div>
+              <button class="switch" id="auto-save" data-on="false" aria-label="Auto-save to folder"><span class="switch__thumb"></span></button>
+            </div>
+            <div class="row">
+              <div class="row__text">
+                <div class="row__title">Screenshot Chaining</div>
+                <div class="row__sub">Paste a whole batch at once</div>
+              </div>
+              <button class="switch" id="screenshot-chaining" data-on="true" aria-label="Screenshot chaining"><span class="switch__thumb"></span></button>
+            </div>
+            <div class="row">
+              <div class="row__text">
+                <div class="row__title">Queue Timeout</div>
+                <div class="row__sub">Chain idle time before it ends</div>
+              </div>
+              <select class="select-input select-input--compact" id="chain-timeout" aria-label="Queue timeout">
+                <option value="15">15 seconds</option>
+                <option value="30">30 seconds</option>
+                <option value="60" selected>1 minute</option>
+                <option value="120">2 minutes</option>
+                <option value="300">5 minutes</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="eyebrow">Annotation Defaults</div>
+          <div class="card card--list">
+            <div class="row">
+              <div class="row__text">
+                <div class="row__title">Default Color</div>
+                <div class="row__sub">New annotation color</div>
+              </div>
+              <div class="color-field">
+                <span class="mono" id="color-label">#ff0000</span>
+                <input type="color" id="default-color" value="#ff0000" aria-label="Default annotation color" />
+              </div>
+            </div>
+            <div class="row">
+              <div class="row__text">
+                <div class="row__title">Stroke Width</div>
+                <div class="row__sub">Pen and shape thickness</div>
+              </div>
+              <select class="select-input select-input--compact" id="default-stroke" aria-label="Default stroke width">
+                <option value="2">Thin (2px)</option>
+                <option value="4" selected>Medium (4px)</option>
+                <option value="8">Thick (8px)</option>
+              </select>
+            </div>
+            <div class="row">
+              <div class="row__text">
+                <div class="row__title">Font Size</div>
+                <div class="row__sub">Text annotation size</div>
+              </div>
+              <select class="select-input select-input--compact" id="default-font-size" aria-label="Default font size">
+                <option value="14">14px</option>
+                <option value="18">18px</option>
+                <option value="24" selected>24px</option>
+                <option value="32">32px</option>
+                <option value="48">48px</option>
+              </select>
+            </div>
+            <div class="row">
+              <div class="row__text">
+                <div class="row__title">Annotation Tool</div>
+                <div class="row__sub">Tool picked when editing</div>
+              </div>
+              <select class="select-input select-input--compact" id="default-tool" aria-label="Default annotation tool">
+                <option value="select">Select (V)</option>
+                <option value="arrow">Arrow (A)</option>
+                <option value="rect">Rectangle (R)</option>
+                <option value="oval">Oval (O)</option>
+                <option value="line">Line (L)</option>
+                <option value="freehand">Freehand (P)</option>
+                <option value="text">Text (T)</option>
+                <option value="highlight">Highlight (H)</option>
+                <option value="blur">Blur (B)</option>
+                <option value="counter">Counter (N)</option>
+                <option value="crop">Crop (C)</option>
+                <option value="copy-region">Copy region (S)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="eyebrow">Editor</div>
+          <div class="card card--list">
+            <div class="row">
+              <div class="row__text">
+                <div class="row__title">Right-Click to Select</div>
+                <div class="row__sub">Right-click switches to Select</div>
+              </div>
+              <button class="switch" id="right-click-select" data-on="true" aria-label="Right-click to select"><span class="switch__thumb"></span></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Naming ──────────────────────────────────────────── -->
+      <section class="pane t-page t-stagger" data-pane="naming" role="tabpanel" aria-label="Naming" hidden>
+        <div class="group">
+          <div class="eyebrow">Smart Naming</div>
+          <div class="card card--list">
+            <div class="row">
+              <div class="row__text">
+                <div class="row__title">Smart Naming</div>
+                <div class="row__sub">Name from text on screen</div>
+              </div>
+              <button class="switch" id="smart-naming" data-on="true" aria-label="Smart naming"><span class="switch__thumb"></span></button>
+            </div>
+            <div class="row">
+              <div class="row__text">
+                <div class="row__title">DeepSeek Naming</div>
+                <div class="row__sub">AI names, OCR as fallback</div>
+              </div>
+              <button class="switch" id="use-ai-model" data-on="false" aria-label="DeepSeek naming"><span class="switch__thumb"></span></button>
+            </div>
+            <div class="row">
+              <div class="row__text">
+                <div class="row__title">DeepSeek API Key</div>
+                <div class="row__sub">Stored locally on this Mac</div>
+              </div>
+            </div>
+            <div class="row row--field">
+              <input type="password" class="text-input mono" id="deepseek-api-key" placeholder="sk-..." autocomplete="off" spellcheck="false" aria-label="DeepSeek API key" />
+            </div>
+            <div class="model-status" id="model-status">OCR naming is active.</div>
+          </div>
+        </div>
+
+        <p class="pane-note">Smart naming reads the text on screen to build filenames. Nothing leaves this Mac unless DeepSeek naming is enabled.</p>
+      </section>
+
+      <!-- ── Shortcuts ───────────────────────────────────────── -->
+      <section class="pane t-page t-stagger" data-pane="shortcuts" role="tabpanel" aria-label="Shortcuts" hidden>
+        <div class="group">
+          <div class="eyebrow">Global Shortcuts</div>
+          <div class="card card--list">
+            <div class="row shortcut-row" id="row-shortcut-area">
+              <div class="row__text">
+                <div class="row__title">Capture Area</div>
+                <div class="row__sub">Drag a region of the screen</div>
+              </div>
+              <div class="shortcut-control">
+                <button type="button" class="shortcut-field" id="shortcut-area" aria-label="Capture Area shortcut">
+                  <span class="shortcut-field__keys"><span class="shortcut-field__placeholder">Not set</span></span>
+                </button>
+                <button type="button" class="btn btn--secondary btn--sm shortcut-record" data-target="shortcut-area">
+                  <span class="shortcut-record__icon" data-icon="keyboard" data-icon-size="14"></span>
+                  <span class="shortcut-record__label">Record</span>
+                </button>
+              </div>
+            </div>
+            <div class="row shortcut-row" id="row-shortcut-fullscreen">
+              <div class="row__text">
+                <div class="row__title">Capture Fullscreen</div>
+                <div class="row__sub">Grab the whole display</div>
+              </div>
+              <div class="shortcut-control">
+                <button type="button" class="shortcut-field" id="shortcut-fullscreen" aria-label="Capture Fullscreen shortcut">
+                  <span class="shortcut-field__keys"><span class="shortcut-field__placeholder">Not set</span></span>
+                </button>
+                <button type="button" class="btn btn--secondary btn--sm shortcut-record" data-target="shortcut-fullscreen">
+                  <span class="shortcut-record__icon" data-icon="keyboard" data-icon-size="14"></span>
+                  <span class="shortcut-record__label">Record</span>
+                </button>
+              </div>
+            </div>
+            <div class="row shortcut-row" id="row-shortcut-window">
+              <div class="row__text">
+                <div class="row__title">Capture Window</div>
+                <div class="row__sub">Grab a single app window</div>
+              </div>
+              <div class="shortcut-control">
+                <button type="button" class="shortcut-field" id="shortcut-window" aria-label="Capture Window shortcut">
+                  <span class="shortcut-field__keys"><span class="shortcut-field__placeholder">Not set</span></span>
+                </button>
+                <button type="button" class="btn btn--secondary btn--sm shortcut-record" data-target="shortcut-window">
+                  <span class="shortcut-record__icon" data-icon="keyboard" data-icon-size="14"></span>
+                  <span class="shortcut-record__label">Record</span>
+                </button>
+              </div>
+            </div>
+            <div class="row shortcut-row" id="row-shortcut-record">
+              <div class="row__text">
+                <div class="row__title">Record Area</div>
+                <div class="row__sub">Record a region as video</div>
+              </div>
+              <div class="shortcut-control">
+                <button type="button" class="shortcut-field" id="shortcut-record" aria-label="Record Area shortcut">
+                  <span class="shortcut-field__keys"><span class="shortcut-field__placeholder">Not set</span></span>
+                </button>
+                <button type="button" class="btn btn--secondary btn--sm shortcut-record" data-target="shortcut-record">
+                  <span class="shortcut-record__icon" data-icon="keyboard" data-icon-size="14"></span>
+                  <span class="shortcut-record__label">Record</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p class="pane-note">Click a shortcut, then press a new combination. At least one modifier key is required. Press Escape to cancel.</p>
+      </section>
+
+      <!-- ── About ───────────────────────────────────────────── -->
+      <section class="pane t-page t-stagger" data-pane="about" role="tabpanel" aria-label="About" hidden>
+        <div class="about-hero card">
+          <span class="about-hero__mark" id="about-mark" aria-hidden="true"></span>
+          <div class="about-hero__name">Reticle</div>
+          <div class="about-hero__version mono" id="version-text">v1.7.0</div>
+          <div class="about-hero__date" id="version-date"></div>
+        </div>
+
+        <div class="group">
+          <div class="eyebrow">Help</div>
+          <div class="card card--list">
+            <button class="row row--interactive" id="about-whats-new">
+              <span class="row__icon row__icon--brand" data-icon="sparkles"></span>
+              <span class="row__text">
+                <span class="row__title">What's New</span>
+                <span class="row__sub">Highlights from the latest release</span>
+              </span>
+              <span class="row__chevron" data-chevron aria-hidden="true"></span>
+            </button>
+            <button class="row row--interactive" id="about-feature-tour">
+              <span class="row__icon" data-icon="book"></span>
+              <span class="row__text">
+                <span class="row__title">Feature Tour</span>
+                <span class="row__sub">A guided walk through every tool</span>
+              </span>
+              <span class="row__chevron" data-chevron aria-hidden="true"></span>
+            </button>
+            <button class="row row--interactive" id="about-welcome-tour">
+              <span class="row__icon" data-icon="reticle"></span>
+              <span class="row__text">
+                <span class="row__title">Show Welcome Tour</span>
+                <span class="row__sub">See the first-run tour again</span>
+              </span>
+              <span class="row__chevron" data-chevron aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="prefs__footer">
+      <span class="prefs__hint">Changes save automatically</span>
+      <button class="btn btn--primary" id="btn-close">Done</button>
+    </footer>
   </div>
-  <div id="version-bar">
-    <span id="version-text">Reticle v—</span>
-    <span id="version-date"></span>
-  </div>
-  <div id="footer">
-    <button id="btn-close">Done</button>
-  </div>
+
+  <script src="../shared/icons.js"></script>
+  <script src="../shared/ui.js"></script>
   <script src="preferences.js"></script>
 </body>
 </html>

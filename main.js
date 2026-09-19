@@ -16,6 +16,7 @@ const {
   shell,
   Notification,
   powerMonitor,
+  systemPreferences,
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -27,6 +28,8 @@ const { captureArea, captureFullscreen, captureWindow, cleanupAllTempFiles, star
 const { generateSmartFilename } = require('./src/smart-name');
 const { resolveApiKey } = require('./src/deepseek-name');
 const { normalizeRect, isValidRect, recordingFilename, formatTimer, placeHud, isVideoPath } = require('./src/record-utils');
+const { entryFor: whatsNewEntryFor } = require('./src/updates/whats-new');
+const { TOUR_FEATURES } = require('./src/tour/tour-data');
 const Store = require('electron-store');
 const { autoUpdater } = require('electron-updater');
 
@@ -48,6 +51,8 @@ const store = new Store({
     shortcutFullscreen: 'CommandOrControl+Shift+3',
     shortcutWindow: 'CommandOrControl+Shift+5',
     shortcutRecord: 'CommandOrControl+Shift+6',
+    onboardingSeen: false,
+    lastSeenWhatsNewVersion: '',
   },
 });
 
@@ -60,6 +65,13 @@ if (!app.requestSingleInstanceLock()) {
 app.on('second-instance', () => openPreferences());
 
 let tray = null;
+let menuWindow = null;
+let menuReady = false;
+let menuVisible = false;
+let onboardingWindow = null;
+let whatsNewWindow = null;
+let tourWindow = null;
+let permissionTimer = null;
 let thumbnailWindow = null;
 let thumbnailReady = false;
 let thumbDismissTimer = null;
@@ -133,25 +145,35 @@ function createTray() {
   tray = new Tray(trayIcon);
   tray.setToolTip('Reticle');
 
-  const contextMenu = Menu.buildFromTemplate([
+  // Left click opens the custom popover panel; right click keeps the native
+  // menu as a keyboard-friendly fallback. A native setContextMenu() would
+  // swallow the left-click event, so the menu is only popped up on demand.
+  // Double clicks must not read as open-then-close.
+  tray.setIgnoreDoubleClickEvents(true);
+  tray.on('click', () => toggleMenu());
+  tray.on('right-click', () => tray.popUpContextMenu(buildTrayMenu()));
+}
+
+function buildTrayMenu() {
+  return Menu.buildFromTemplate([
     {
       label: 'Capture Area',
-      accelerator: 'CommandOrControl+Shift+4',
+      accelerator: store.get('shortcutArea'),
       click: () => doCapture('area'),
     },
     {
       label: 'Capture Fullscreen',
-      accelerator: 'CommandOrControl+Shift+3',
+      accelerator: store.get('shortcutFullscreen'),
       click: () => doCapture('fullscreen'),
     },
     {
       label: 'Capture Window',
-      accelerator: 'CommandOrControl+Shift+5',
+      accelerator: store.get('shortcutWindow'),
       click: () => doCapture('window'),
     },
     {
-      label: 'Record Area',
-      accelerator: 'CommandOrControl+Shift+6',
+      label: isRecording() ? 'Stop Recording' : 'Record Area',
+      accelerator: store.get('shortcutRecord'),
       click: () => doRecordArea(),
     },
     { type: 'separator' },
@@ -170,6 +192,15 @@ function createTray() {
         shell.openPath(folder);
       },
     },
+    { type: 'separator' },
+    {
+      label: "What's New",
+      click: () => openWhatsNew(),
+    },
+    {
+      label: 'Feature Tour',
+      click: () => openTour(),
+    },
     {
       label: 'Preferences...',
       click: () => openPreferences(),
@@ -180,8 +211,6 @@ function createTray() {
       click: () => app.quit(),
     },
   ]);
-
-  tray.setContextMenu(contextMenu);
 }
 
 // Encode raw RGBA pixels into a valid PNG nativeImage
@@ -282,7 +311,9 @@ async function doCapture(mode) {
   queueClearTimer = setTimeout(() => {
     screenshotQueue = [];
     queueClearTimer = null;
+    pushMenuState();
   }, chainTimeoutSec * 1000);
+  pushMenuState();
 
   // Show the thumbnail first; the clipboard write decodes a full-res PNG
   // on the main process and must not sit on the critical path.
@@ -503,10 +534,12 @@ async function beginRegionRecording(rect) {
     showRecordChrome(rect);
     registerShortcuts();
     if (tray) tray.setToolTip('Reticle - Recording');
+    pushMenuState();
     const filePath = await pending;
     closeRecordChrome();
     registerShortcuts();
     if (tray) tray.setToolTip('Reticle');
+    pushMenuState();
     if (!filePath) return;
     writeFileToClipboard(filePath);
     showThumbnail(filePath, true);
@@ -766,22 +799,6 @@ function registerShortcuts() {
   } else {
     lastNotifiedShortcutFailures = '';
   }
-  // Rebuild tray menu to show updated accelerators
-  if (tray) {
-    const contextMenu = Menu.buildFromTemplate([
-      { label: 'Capture Area', accelerator: store.get('shortcutArea'), click: () => doCapture('area') },
-      { label: 'Capture Fullscreen', accelerator: store.get('shortcutFullscreen'), click: () => doCapture('fullscreen') },
-      { label: 'Capture Window', accelerator: store.get('shortcutWindow'), click: () => doCapture('window') },
-      { label: isRecording() ? 'Stop Recording' : 'Record Area', accelerator: store.get('shortcutRecord'), click: () => doRecordArea() },
-      { type: 'separator' },
-      { label: 'Edit Last Screenshot', click: () => { if (currentImagePath && fs.existsSync(currentImagePath)) openEditor(currentImagePath); } },
-      { label: 'Open Save Folder', click: () => { shell.openPath(ensureSaveFolder()); } },
-      { label: 'Preferences...', click: () => openPreferences() },
-      { type: 'separator' },
-      { label: 'Quit', click: () => app.quit() },
-    ]);
-    tray.setContextMenu(contextMenu);
-  }
 }
 
 // OCR-derived filenames can contain XML-special characters that would
@@ -857,9 +874,9 @@ ipcMain.handle('get-queue-count', () => {
   return screenshotQueue.length;
 });
 
-ipcMain.handle('copy-all-to-clipboard', () => {
-  // Copy the most recent screenshot to clipboard (macOS clipboard only holds one image)
-  // But write all paths so they can be pasted as files
+// Copy the most recent screenshot to clipboard (macOS clipboard only holds one image)
+// but write all paths so they can be pasted as files.
+function copyAllToClipboard() {
   if (screenshotQueue.length === 0) return;
   if (screenshotQueue.length === 1) {
     const image = nativeImage.createFromPath(screenshotQueue[0]);
@@ -877,10 +894,16 @@ ipcMain.handle('copy-all-to-clipboard', () => {
     );
   }
   screenshotQueue = [];
+  pushMenuState();
+}
+
+ipcMain.handle('copy-all-to-clipboard', () => {
+  copyAllToClipboard();
 });
 
 ipcMain.handle('clear-queue', () => {
   screenshotQueue = [];
+  pushMenuState();
 });
 
 ipcMain.handle('dismiss-thumbnail', () => {
@@ -991,6 +1014,7 @@ ipcMain.handle('set-preference', (_, key, value) => {
   if (key.startsWith('shortcut')) {
     registerShortcuts();
   }
+  pushMenuState();
 });
 
 ipcMain.handle('select-folder', async () => {
@@ -1041,6 +1065,350 @@ ipcMain.handle('close-preferences', () => {
   }
 });
 
+// Menu bar panel
+ipcMain.on('menu-ready', (_, height) => {
+  if (!menuWindow || menuWindow.isDestroyed() || !menuVisible) return;
+  const anchor = tray ? tray.getBounds() : screen.getCursorScreenPoint();
+  const display = screen.getDisplayNearestPoint({ x: anchor.x, y: anchor.y });
+  const h = Math.min(Math.max(140, Math.round(height)), display.workArea.height - 40);
+  const [, currentH] = menuWindow.getSize();
+  if (Math.abs(currentH - h) > 1) menuWindow.setSize(MENU_WIDTH, h, false);
+  positionMenu();
+  if (!menuWindow.isVisible()) {
+    menuWindow.show();
+    menuWindow.focus();
+  }
+});
+ipcMain.on('menu-hide', () => hideMenu());
+ipcMain.on('menu-action', (_, action) => handleMenuAction(action));
+
+// Onboarding / What's New / Feature tour
+ipcMain.handle('onboarding-finish', (_, seeTour) => {
+  store.set('onboardingSeen', true);
+  // Onboarding covers the current release end to end, so the What's New
+  // card for this version would only repeat it. Future releases announce
+  // themselves normally.
+  store.set('lastSeenWhatsNewVersion', app.getVersion());
+  closeAuxWindow('onboarding');
+  pushMenuState();
+  if (seeTour) setTimeout(() => openTour(), 350);
+});
+
+ipcMain.handle('close-onboarding', () => {
+  closeAuxWindow('onboarding');
+});
+
+ipcMain.handle('whats-new-seen', (_, seeTour) => {
+  store.set('lastSeenWhatsNewVersion', app.getVersion());
+  closeAuxWindow('whats-new');
+  pushMenuState();
+  if (seeTour) setTimeout(() => openTour(), 350);
+});
+
+ipcMain.handle('close-whats-new', () => {
+  closeAuxWindow('whats-new');
+});
+
+ipcMain.handle('close-tour', () => {
+  closeAuxWindow('tour');
+});
+
+// Preferences entry points
+ipcMain.handle('show-onboarding', () => openOnboarding());
+ipcMain.handle('show-whats-new', () => openWhatsNew());
+ipcMain.handle('show-tour', () => openTour());
+
+ipcMain.handle('get-permission-status', () => getScreenPermission());
+ipcMain.handle('open-permission-settings', () => {
+  return shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
+});
+
+// ─── Menu bar panel ─────────────────────────────────────────────
+
+const MENU_WIDTH = 340;
+
+function getMenuState() {
+  const last = currentImagePath && fs.existsSync(currentImagePath) ? currentImagePath : null;
+  return {
+    version: app.getVersion(),
+    lastImage: last,
+    queueCount: screenshotQueue.length,
+    isRecording: isRecording(),
+    recordingStartedAt: isRecording() ? recordStartedAt : null,
+    shortcuts: {
+      area: store.get('shortcutArea'),
+      fullscreen: store.get('shortcutFullscreen'),
+      window: store.get('shortcutWindow'),
+      record: store.get('shortcutRecord'),
+    },
+    hasUnseenWhatsNew: hasUnseenWhatsNew(),
+  };
+}
+
+function pushMenuState() {
+  if (!menuVisible) return;
+  if (!menuWindow || menuWindow.isDestroyed()) return;
+  menuWindow.webContents.send('menu-state', getMenuState());
+}
+
+function ensureMenuWindow() {
+  if (menuWindow && !menuWindow.isDestroyed()) return menuWindow;
+  menuReady = false;
+  menuWindow = new BrowserWindow({
+    width: MENU_WIDTH,
+    height: 480,
+    show: false,
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    type: 'panel',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  menuWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  menuWindow.setAlwaysOnTop(true, 'screen-saver');
+  menuWindow.loadFile('src/menu/menu.html');
+  menuWindow.webContents.once('did-finish-load', () => { menuReady = true; });
+  menuWindow.on('blur', () => {
+    if (menuVisible && menuWindow && !menuWindow.isDestroyed()) {
+      menuWindow.webContents.send('menu-close');
+    }
+  });
+  menuWindow.on('closed', () => {
+    menuWindow = null;
+    menuReady = false;
+    menuVisible = false;
+  });
+  return menuWindow;
+}
+
+function positionMenu() {
+  if (!tray || !menuWindow || menuWindow.isDestroyed()) return;
+  const bounds = tray.getBounds();
+  const [w, h] = menuWindow.getSize();
+  const display = screen.getDisplayNearestPoint({ x: bounds.x, y: bounds.y });
+  const wa = display.workArea;
+  let x = Math.round(bounds.x + bounds.width / 2 - w / 2);
+  let y = Math.round(bounds.y + bounds.height) - 8;
+  x = Math.min(Math.max(x, wa.x + 8), wa.x + wa.width - w - 8);
+  y = Math.min(Math.max(y, wa.y + 8), wa.y + wa.height - h - 8);
+  menuWindow.setPosition(x, y, false);
+}
+
+function showMenu() {
+  if (!tray) return;
+  const win = ensureMenuWindow();
+  positionMenu();
+  menuVisible = true;
+  const deliver = () => {
+    if (!menuWindow || menuWindow.isDestroyed()) return;
+    menuWindow.webContents.send('menu-state', getMenuState());
+  };
+  if (menuReady) deliver();
+  else win.webContents.once('did-finish-load', deliver);
+}
+
+function hideMenu() {
+  menuVisible = false;
+  if (menuWindow && !menuWindow.isDestroyed() && menuWindow.isVisible()) {
+    menuWindow.hide();
+  }
+}
+
+function toggleMenu() {
+  if (menuVisible) {
+    if (menuWindow && !menuWindow.isDestroyed()) menuWindow.webContents.send('menu-close');
+  } else {
+    showMenu();
+  }
+}
+
+function handleMenuAction(action) {
+  hideMenu();
+  switch (action) {
+    case 'capture:area':
+      doCapture('area');
+      break;
+    case 'capture:fullscreen':
+      doCapture('fullscreen');
+      break;
+    case 'capture:window':
+      doCapture('window');
+      break;
+    case 'record':
+      doRecordArea();
+      break;
+    case 'edit-last':
+      if (currentImagePath && fs.existsSync(currentImagePath)) openEditor(currentImagePath);
+      break;
+    case 'copy-last':
+      if (currentImagePath && fs.existsSync(currentImagePath)) {
+        if (isVideoPath(currentImagePath)) {
+          writeFileToClipboard(currentImagePath);
+        } else {
+          const image = nativeImage.createFromPath(currentImagePath);
+          if (!image.isEmpty()) clipboard.writeImage(image);
+        }
+      }
+      break;
+    case 'reveal-last':
+      if (currentImagePath && fs.existsSync(currentImagePath)) shell.showItemInFolder(currentImagePath);
+      break;
+    case 'copy-all':
+      copyAllToClipboard();
+      break;
+    case 'preferences':
+      openPreferences();
+      break;
+    case 'open-folder':
+      shell.openPath(ensureSaveFolder());
+      break;
+    case 'whats-new':
+      openWhatsNew();
+      break;
+    case 'tour':
+      openTour();
+      break;
+    case 'quit':
+      app.quit();
+      break;
+    default:
+      log.warn('Unknown menu action:', action);
+  }
+}
+
+// ─── Onboarding / What's New / Feature tour ─────────────────────
+
+function hasUnseenWhatsNew() {
+  if (!store.get('onboardingSeen')) return false;
+  return !!whatsNewEntryFor(app.getVersion()) && store.get('lastSeenWhatsNewVersion') !== app.getVersion();
+}
+
+function maybeShowWhatsNew() {
+  if (whatsNewWindow || onboardingWindow || tourWindow) return;
+  if (!hasUnseenWhatsNew()) return;
+  openWhatsNew();
+}
+
+function createAuxWindow(fileName, width, height) {
+  const win = new BrowserWindow({
+    width,
+    height,
+    center: true,
+    show: false,
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    resizable: false,
+    fullscreenable: false,
+    minimizable: false,
+    maximizable: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  win.loadFile(fileName);
+  win.once('ready-to-show', () => win.show());
+  return win;
+}
+
+function getScreenPermission() {
+  try {
+    const status = systemPreferences.getMediaAccessStatus('screen');
+    return { status, granted: status === 'granted' };
+  } catch (err) {
+    log.error('Screen permission check failed:', err);
+    return { status: 'unknown', granted: false };
+  }
+}
+
+function stopPermissionPolling() {
+  if (permissionTimer) clearInterval(permissionTimer);
+  permissionTimer = null;
+}
+
+function startPermissionPolling() {
+  stopPermissionPolling();
+  permissionTimer = setInterval(() => {
+    if (!onboardingWindow || onboardingWindow.isDestroyed()) {
+      stopPermissionPolling();
+      return;
+    }
+    onboardingWindow.webContents.send('permission-status', getScreenPermission().status);
+  }, 1200);
+}
+
+function openOnboarding() {
+  if (onboardingWindow && !onboardingWindow.isDestroyed()) {
+    onboardingWindow.focus();
+    return;
+  }
+  onboardingWindow = createAuxWindow('src/onboarding/onboarding.html', 716, 676);
+  onboardingWindow.on('closed', () => {
+    onboardingWindow = null;
+    stopPermissionPolling();
+  });
+  onboardingWindow.webContents.once('did-finish-load', () => {
+    if (!onboardingWindow || onboardingWindow.isDestroyed()) return;
+    onboardingWindow.webContents.send('onboarding-init', {
+      version: app.getVersion(),
+      preferences: {
+        shortcutArea: store.get('shortcutArea'),
+        shortcutFullscreen: store.get('shortcutFullscreen'),
+        shortcutWindow: store.get('shortcutWindow'),
+        shortcutRecord: store.get('shortcutRecord'),
+      },
+      permission: getScreenPermission(),
+    });
+  });
+  startPermissionPolling();
+}
+
+function openWhatsNew() {
+  if (whatsNewWindow && !whatsNewWindow.isDestroyed()) {
+    whatsNewWindow.focus();
+    return;
+  }
+  const entry = whatsNewEntryFor(app.getVersion());
+  if (!entry) return;
+  whatsNewWindow = createAuxWindow('src/whats-new/whats-new.html', 536, 620);
+  whatsNewWindow.on('closed', () => { whatsNewWindow = null; });
+  whatsNewWindow.webContents.once('did-finish-load', () => {
+    if (!whatsNewWindow || whatsNewWindow.isDestroyed()) return;
+    whatsNewWindow.webContents.send('whats-new-init', entry);
+  });
+}
+
+function openTour(initialId) {
+  if (tourWindow && !tourWindow.isDestroyed()) {
+    tourWindow.focus();
+    return;
+  }
+  if (!TOUR_FEATURES || TOUR_FEATURES.length === 0) return;
+  tourWindow = createAuxWindow('src/tour/tour.html', 876, 656);
+  tourWindow.on('closed', () => { tourWindow = null; });
+  tourWindow.webContents.once('did-finish-load', () => {
+    if (!tourWindow || tourWindow.isDestroyed()) return;
+    tourWindow.webContents.send('tour-init', { features: TOUR_FEATURES, initialId: initialId || null });
+  });
+}
+
+function closeAuxWindow(which) {
+  const win = which === 'onboarding' ? onboardingWindow : which === 'whats-new' ? whatsNewWindow : tourWindow;
+  if (win && !win.isDestroyed()) win.close();
+}
+
 // App lifecycle
 app.whenReady().then(() => {
   // Hide dock icon on macOS
@@ -1051,6 +1419,14 @@ app.whenReady().then(() => {
   createTray();
   registerShortcuts();
   ensureThumbnailWindow(); // pre-warm so the first capture is instant too
+
+  // First run gets the welcome tour; everyone else gets this release's
+  // What's New card when the registry has one they have not seen.
+  if (!store.get('onboardingSeen')) {
+    setTimeout(() => openOnboarding(), 700);
+  } else {
+    setTimeout(() => maybeShowWhatsNew(), 900);
+  }
 
   // Global shortcuts can silently die after sleep/wake (long-standing
   // Electron issue): re-assert them on resume, unlock, and display changes.

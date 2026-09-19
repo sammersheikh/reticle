@@ -1,8 +1,11 @@
+const stopBtn = document.getElementById('btn-stop');
+stopBtn.insertAdjacentHTML('afterbegin', window.reticleIcon('stop', 13));
+
 window.api.onRecordTick((label) => {
   document.getElementById('timer').textContent = label;
 });
 
-document.getElementById('btn-stop').addEventListener('click', () => {
+stopBtn.addEventListener('click', () => {
   window.api.stopRecording();
 });
 

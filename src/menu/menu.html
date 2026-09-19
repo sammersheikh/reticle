@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Reticle</title>
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <link rel="stylesheet" href="menu.css" />
+</head>
+<body>
+  <main id="panel" class="t-dropdown window window--vibrant" data-origin="top-center" aria-label="Reticle menu">
+    <header class="menu__header window__drag">
+      <span class="menu__mark" id="menu-mark" aria-hidden="true"></span>
+      <div class="menu__title">
+        <span class="menu__name">Reticle</span>
+        <span class="menu__version mono" id="menu-version"></span>
+      </div>
+      <span class="menu__status" id="menu-status" hidden></span>
+    </header>
+
+    <div class="menu__body">
+      <div class="menu__section">
+        <div class="menu__section-label">Capture</div>
+        <div class="menu__list" id="capture-list">
+          <button class="menu__item" data-action="capture:area">
+            <span class="menu__item-icon" data-icon="area"></span>
+            <span class="menu__item-label">Capture Area</span>
+            <span class="menu__keys" id="keys-area"></span>
+          </button>
+          <button class="menu__item" data-action="capture:fullscreen">
+            <span class="menu__item-icon" data-icon="fullscreen"></span>
+            <span class="menu__item-label">Capture Fullscreen</span>
+            <span class="menu__keys" id="keys-fullscreen"></span>
+          </button>
+          <button class="menu__item" data-action="capture:window">
+            <span class="menu__item-icon" data-icon="window"></span>
+            <span class="menu__item-label">Capture Window</span>
+            <span class="menu__keys" id="keys-window"></span>
+          </button>
+          <button class="menu__item menu__item--record" data-action="record" id="item-record">
+            <span class="menu__item-icon" data-icon="record" id="record-icon"></span>
+            <span class="menu__item-label" id="record-label">Record Area</span>
+            <span class="menu__keys" id="keys-record"></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="menu__section" id="last-section" hidden>
+        <div class="menu__section-label">
+          Last Capture
+          <span class="menu__queue" id="queue-count" hidden></span>
+        </div>
+        <div class="menu__preview card">
+          <div class="menu__preview-media">
+            <img id="last-image" alt="" />
+            <video id="last-video" class="menu__preview-video" muted playsinline></video>
+            <span class="menu__preview-badge" id="last-video-badge" hidden>REC</span>
+            <span class="menu__preview-empty" id="last-empty">No capture yet</span>
+          </div>
+          <div class="menu__preview-actions">
+            <button class="btn btn--sm btn--secondary" data-action="edit-last" id="btn-edit-last">
+              <span data-icon="edit"></span>Edit
+            </button>
+            <button class="btn btn--sm btn--secondary" data-action="copy-last">
+              <span data-icon="copy"></span>Copy
+            </button>
+            <button class="btn btn--sm btn--secondary" data-action="reveal-last">
+              <span data-icon="folder"></span>Reveal
+            </button>
+            <button class="btn btn--sm btn--secondary" data-action="copy-all" id="btn-copy-all" hidden>
+              <span data-icon="layers"></span>All
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="menu__divider"></div>
+
+      <div class="menu__section menu__section--tight">
+        <div class="menu__list">
+          <button class="menu__item" data-action="preferences">
+            <span class="menu__item-icon" data-icon="sliders"></span>
+            <span class="menu__item-label">Preferences&#8230;</span>
+          </button>
+          <button class="menu__item" data-action="open-folder">
+            <span class="menu__item-icon" data-icon="folder"></span>
+            <span class="menu__item-label">Open Save Folder</span>
+          </button>
+          <button class="menu__item" data-action="whats-new" id="item-whats-new">
+            <span class="menu__item-icon" data-icon="sparkles"></span>
+            <span class="menu__item-label">What&#8217;s New</span>
+            <span class="menu__dot t-badge-pop" id="whats-new-dot" hidden></span>
+          </button>
+          <button class="menu__item" data-action="tour">
+            <span class="menu__item-icon" data-icon="book"></span>
+            <span class="menu__item-label">Feature Tour</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="menu__divider"></div>
+
+      <div class="menu__section menu__section--tight">
+        <div class="menu__list">
+          <button class="menu__item menu__item--danger" data-action="quit">
+            <span class="menu__item-icon" data-icon="power"></span>
+            <span class="menu__item-label">Quit Reticle</span>
+            <span class="menu__keys"><span class="kbd">&#8984;Q</span></span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="../shared/icons.js"></script>
+  <script src="../shared/ui.js"></script>
+  <script src="menu.js"></script>
+</body>
+</html>

@@ -1,10 +1,21 @@
-// Map of shortcut input IDs to store keys
+// Map of shortcut field IDs to store keys
 const shortcutMap = {
   'shortcut-area': 'shortcutArea',
   'shortcut-fullscreen': 'shortcutFullscreen',
   'shortcut-window': 'shortcutWindow',
   'shortcut-record': 'shortcutRecord',
 };
+
+const switches = {};
+
+function bindSwitch(id, storeKey, onChange) {
+  const handle = ReticleUI.initSwitch(document.getElementById(id), (on) => {
+    window.api.setPreference(storeKey, on);
+    if (onChange) onChange(on);
+  });
+  switches[id] = handle;
+  return handle;
+}
 
 async function init() {
   const prefs = await window.api.getPreferences();
@@ -15,27 +26,38 @@ async function init() {
   document.getElementById('default-stroke').value = String(prefs.strokeWidth || 4);
   document.getElementById('default-font-size').value = String(prefs.fontSize || 24);
   document.getElementById('default-tool').value = prefs.defaultTool || 'select';
-  document.getElementById('right-click-select').checked = prefs.rightClickSelect !== false;
-  document.getElementById('auto-save').checked = prefs.autoSave || false;
-  document.getElementById('screenshot-chaining').checked = prefs.screenshotChaining !== false;
+
+  bindSwitch('right-click-select', 'rightClickSelect');
+  bindSwitch('auto-save', 'autoSave');
+  bindSwitch('screenshot-chaining', 'screenshotChaining');
+  bindSwitch('smart-naming', 'smartNaming');
+  bindSwitch('use-ai-model', 'useAIModel', updateDeepSeekStatus);
+
+  switches['right-click-select'].set(prefs.rightClickSelect !== false);
+  switches['auto-save'].set(prefs.autoSave || false);
+  switches['screenshot-chaining'].set(prefs.screenshotChaining !== false);
+  switches['smart-naming'].set(prefs.smartNaming !== false);
+  switches['use-ai-model'].set(prefs.useAIModel || false);
+
   document.getElementById('chain-timeout').value = String(prefs.chainTimeout || 60);
-  document.getElementById('smart-naming').checked = prefs.smartNaming !== false; // default true
-  document.getElementById('use-ai-model').checked = prefs.useAIModel || false;
   document.getElementById('deepseek-api-key').value = prefs.deepseekApiKey || '';
   updateDeepSeekStatus();
 
-  // Load version info
+  // Version and build info
   const appInfo = await window.api.getAppInfo();
-  document.getElementById('version-text').textContent = `Reticle v${appInfo.version}`;
+  document.getElementById('version-text').textContent = 'v' + appInfo.version;
   const buildDate = new Date(appInfo.buildDate);
-  document.getElementById('version-date').textContent = `Built ${buildDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  document.getElementById('version-date').textContent =
+    'Built ' + buildDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
-  // Load shortcut values
-  document.getElementById('shortcut-area').value = prefs.shortcutArea || '';
-  document.getElementById('shortcut-fullscreen').value = prefs.shortcutFullscreen || '';
-  document.getElementById('shortcut-window').value = prefs.shortcutWindow || '';
-  document.getElementById('shortcut-record').value = prefs.shortcutRecord || '';
+  // Shortcut values
+  document.querySelectorAll('.shortcut-field').forEach((field) => {
+    field.dataset.value = prefs[shortcutMap[field.id]] || '';
+    renderShortcut(field);
+  });
 }
+
+/* ── General ─────────────────────────────────────────────── */
 
 document.getElementById('btn-browse').addEventListener('click', async () => {
   const folder = await window.api.selectFolder();
@@ -63,30 +85,11 @@ document.getElementById('default-tool').addEventListener('change', (e) => {
   window.api.setPreference('defaultTool', e.target.value);
 });
 
-document.getElementById('right-click-select').addEventListener('change', (e) => {
-  window.api.setPreference('rightClickSelect', e.target.checked);
-});
-
-document.getElementById('auto-save').addEventListener('change', (e) => {
-  window.api.setPreference('autoSave', e.target.checked);
-});
-
-document.getElementById('screenshot-chaining').addEventListener('change', (e) => {
-  window.api.setPreference('screenshotChaining', e.target.checked);
-});
-
 document.getElementById('chain-timeout').addEventListener('change', (e) => {
   window.api.setPreference('chainTimeout', parseInt(e.target.value));
 });
 
-document.getElementById('smart-naming').addEventListener('change', (e) => {
-  window.api.setPreference('smartNaming', e.target.checked);
-});
-
-document.getElementById('use-ai-model').addEventListener('change', (e) => {
-  window.api.setPreference('useAIModel', e.target.checked);
-  updateDeepSeekStatus();
-});
+/* ── Naming ──────────────────────────────────────────────── */
 
 document.getElementById('deepseek-api-key').addEventListener('input', (e) => {
   updateDeepSeekStatus();
@@ -95,22 +98,58 @@ document.getElementById('deepseek-api-key').addEventListener('input', (e) => {
 
 function updateDeepSeekStatus() {
   const statusEl = document.getElementById('model-status');
-  const enabled = document.getElementById('use-ai-model').checked;
+  const enabled = switches['use-ai-model'].get();
   const hasKey = document.getElementById('deepseek-api-key').value.trim().length > 0;
   if (enabled && hasKey) {
     statusEl.textContent = 'DeepSeek Flash will name screenshots. OCR is the fallback.';
     statusEl.className = 'model-status ready';
   } else if (enabled) {
-    statusEl.textContent = 'Add an API key, or naming stays on OCR.';
-    statusEl.className = 'model-status';
+    statusEl.textContent = 'Waiting for an API key, naming stays on OCR.';
+    statusEl.className = 'model-status t-shimmer';
   } else {
     statusEl.textContent = 'OCR naming is active.';
     statusEl.className = 'model-status';
   }
 }
 
-// Shortcut recording
-let recordingInput = null;
+/* ── Shortcuts ───────────────────────────────────────────── */
+
+let recording = null;
+
+function renderShortcut(field) {
+  const keysEl = field.querySelector('.shortcut-field__keys');
+  const accel = field.dataset.value || '';
+  if (accel) {
+    keysEl.innerHTML = ReticleUI.kbd(accel);
+  } else {
+    keysEl.innerHTML = '<span class="shortcut-field__placeholder">Not set</span>';
+  }
+}
+
+function stopRecording() {
+  if (!recording) return;
+  const { field, row, label, icon } = recording;
+  row.classList.remove('is-recording');
+  field.classList.remove('is-recording');
+  label.textContent = 'Record';
+  renderShortcut(field);
+  if (icon) ReticleUI.iconSwap(icon, reticleIcon('keyboard', 14));
+  recording = null;
+}
+
+function startRecording(field) {
+  if (recording) stopRecording();
+  const row = field.closest('.shortcut-row');
+  const btn = row.querySelector('.shortcut-record');
+  const label = btn.querySelector('.shortcut-record__label');
+  const icon = btn.querySelector('.shortcut-record__icon');
+  recording = { field, row, label, icon };
+  row.classList.add('is-recording');
+  field.classList.add('is-recording');
+  field.querySelector('.shortcut-field__keys').innerHTML = '<span class="shortcut-field__prompt">Press keys...</span>';
+  label.textContent = 'Cancel';
+  if (icon) ReticleUI.iconSwap(icon, reticleIcon('record', 14));
+}
 
 function toAccelerator(e) {
   const parts = [];
@@ -138,61 +177,127 @@ function toAccelerator(e) {
   return parts.join('+');
 }
 
-function stopRecording() {
-  if (recordingInput) {
-    recordingInput.classList.remove('recording');
-    const btn = document.querySelector(`[data-target="${recordingInput.id}"]`);
-    if (btn) {
-      btn.classList.remove('recording');
-      btn.textContent = 'Record';
-    }
-    recordingInput = null;
-  }
-}
-
 document.querySelectorAll('.shortcut-record').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const targetId = btn.dataset.target;
-    const input = document.getElementById(targetId);
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const field = document.getElementById(btn.dataset.target);
+    if (recording && recording.field === field) stopRecording();
+    else startRecording(field);
+  });
+});
 
-    if (recordingInput === input) {
-      stopRecording();
-      return;
-    }
-
-    stopRecording();
-    recordingInput = input;
-    input.classList.add('recording');
-    btn.classList.add('recording');
-    btn.textContent = 'Press keys...';
-    input.value = 'Press shortcut...';
+// Clicking the keycap field itself also starts recording
+document.querySelectorAll('.shortcut-field').forEach((field) => {
+  field.addEventListener('click', () => {
+    if (recording && recording.field === field) stopRecording();
+    else startRecording(field);
   });
 });
 
 document.addEventListener('keydown', async (e) => {
-  if (!recordingInput) return;
+  if (!recording) return;
   e.preventDefault();
   e.stopPropagation();
 
-  const accel = toAccelerator(e);
-  if (!accel) return; // Just a modifier, keep waiting
+  if (e.key === 'Escape' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+    stopRecording();
+    return;
+  }
 
-  const storeKey = shortcutMap[recordingInput.id];
-  recordingInput.value = accel;
+  const accel = toAccelerator(e);
+  if (!accel) {
+    // Incomplete combo: shake the row, keep recording
+    if (!['Meta', 'Control', 'Alt', 'Shift'].includes(e.key)) ReticleUI.shake(recording.row);
+    return;
+  }
+
+  let valid = true;
+  try {
+    valid = await window.api.validateShortcut(accel);
+  } catch {
+    valid = true;
+  }
+  if (!valid) {
+    ReticleUI.shake(recording.row);
+    return;
+  }
+
+  const field = recording.field;
+  field.dataset.value = accel;
+  window.api.setPreference(shortcutMap[field.id], accel);
   stopRecording();
-  window.api.setPreference(storeKey, accel);
 });
 
-// Clicking the input itself also starts recording
-document.querySelectorAll('.shortcut-input').forEach((input) => {
-  input.addEventListener('click', () => {
-    const btn = document.querySelector(`[data-target="${input.id}"]`);
-    if (btn) btn.click();
+/* ── About ───────────────────────────────────────────────── */
+
+document.getElementById('about-whats-new').addEventListener('click', () => {
+  window.api.showWhatsNew();
+});
+
+document.getElementById('about-feature-tour').addEventListener('click', () => {
+  window.api.showFeatureTour();
+});
+
+document.getElementById('about-welcome-tour').addEventListener('click', () => {
+  window.api.showWelcomeTour();
+});
+
+/* ── Section nav ─────────────────────────────────────────── */
+
+const paneOrder = ['general', 'naming', 'shortcuts', 'about'];
+const paneByValue = {};
+document.querySelectorAll('.pane').forEach((pane) => {
+  paneByValue[pane.dataset.pane] = pane;
+});
+
+let activePane = 'general';
+let paneTimer = null;
+
+function showPane(value) {
+  if (value === activePane || !paneByValue[value]) return;
+  const dir = paneOrder.indexOf(value) > paneOrder.indexOf(activePane) ? 1 : -1;
+  const next = paneByValue[value];
+  const prev = paneByValue[activePane];
+
+  next.hidden = false;
+  next.classList.remove('is-exit-left', 'is-exit-right');
+  prev.classList.remove('is-enter-left', 'is-enter-right');
+  next.classList.add(dir === 1 ? 'is-enter-right' : 'is-enter-left');
+  prev.classList.add(dir === 1 ? 'is-exit-left' : 'is-exit-right');
+
+  ReticleUI.resetStagger(next);
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      next.classList.remove('is-enter-left', 'is-enter-right');
+      ReticleUI.stagger(next);
+    });
   });
+
+  clearTimeout(paneTimer);
+  paneTimer = setTimeout(() => {
+    prev.hidden = true;
+    prev.classList.remove('is-exit-left', 'is-exit-right');
+  }, 280);
+
+  activePane = value;
+}
+
+ReticleUI.initSegmented(document.getElementById('prefs-nav'), (value) => showPane(value));
+
+/* ── Chrome ──────────────────────────────────────────────── */
+
+document.getElementById('prefs-mark').innerHTML = reticleIcon('reticle', 13);
+document.getElementById('about-mark').innerHTML = reticleIcon('reticle', 28);
+document.querySelectorAll('[data-icon]').forEach((el) => {
+  el.innerHTML = reticleIcon(el.dataset.icon, Number(el.dataset.iconSize) || 16);
+});
+document.querySelectorAll('[data-chevron]').forEach((el) => {
+  el.innerHTML = reticleIcon('chevronRight', 15);
 });
 
 document.getElementById('btn-close').addEventListener('click', () => {
   window.api.closePreferences();
 });
 
+ReticleUI.stagger(document.querySelector('.pane[data-pane="general"]'));
 init();

@@ -1,44 +1,52 @@
 let currentFilePath = null;
 
-// Hover detection — pause auto-dismiss while mouse is on thumbnail
 const container = document.getElementById('container');
+const img = document.getElementById('preview');
+const video = document.getElementById('preview-video');
+const videoBadge = document.getElementById('video-badge');
+const editBtn = document.getElementById('btn-edit');
+const badge = document.getElementById('queue-badge');
+const pasteAllBtn = document.getElementById('btn-paste-all');
+
+for (const el of document.querySelectorAll('[data-icon]')) {
+  el.insertAdjacentHTML('afterbegin', window.reticleIcon(el.dataset.icon, 17));
+}
+
+// Hover detection: pause auto-dismiss while the mouse is on the thumbnail
 container.addEventListener('mouseenter', () => window.api.thumbnailHover(true));
 container.addEventListener('mouseleave', () => window.api.thumbnailHover(false));
 
 // Listen for auto-dismiss from main process
 window.api.onAutoDismiss(() => {
-  document.getElementById('container').classList.add('dismissing');
+  container.classList.add('dismissing');
+  window.ReticleUI.hideToast(container);
 });
 
 function isVideo(filePath) {
   return /\.(mov|mp4|webm|m4v)$/i.test(filePath || '');
 }
 
+// The window is reused across captures: reset the toast state and replay
+// the entrance recipe so every capture rises in again.
+function playEntrance() {
+  container.classList.remove('dismissing');
+  container.classList.remove('is-open');
+  void container.offsetWidth;
+  container.classList.add('is-open');
+}
+
 window.api.onSetImage((filePath, queueCount) => {
   currentFilePath = filePath;
-
-  // The window is reused across captures: clear any dismissing state and
-  // replay the entrance animation
-  container.classList.remove('dismissing');
-  container.style.animation = 'none';
-  void container.offsetWidth;
-  container.style.animation = '';
-
-  const img = document.getElementById('preview');
-  const video = document.getElementById('preview-video');
-  const videoBadge = document.getElementById('video-badge');
-  const editBtn = document.getElementById('btn-edit');
-  const badge = document.getElementById('queue-badge');
-  const pasteAllBtn = document.getElementById('btn-paste-all');
+  playEntrance();
 
   const ready = () => window.api.thumbnailImageReady();
 
   if (isVideo(filePath)) {
-    img.style.display = 'none';
+    img.hidden = true;
     img.removeAttribute('src');
-    video.style.display = 'block';
-    videoBadge.style.display = 'flex';
-    editBtn.style.display = 'none';
+    video.hidden = false;
+    videoBadge.hidden = false;
+    editBtn.hidden = true;
     video.onloadeddata = ready;
     video.onerror = ready;
     video.src = `file://${filePath}`;
@@ -46,23 +54,29 @@ window.api.onSetImage((filePath, queueCount) => {
   } else {
     video.pause();
     video.removeAttribute('src');
-    video.style.display = 'none';
-    videoBadge.style.display = 'none';
-    img.style.display = 'block';
-    editBtn.style.display = 'flex';
+    video.hidden = true;
+    videoBadge.hidden = true;
+    img.hidden = false;
+    editBtn.hidden = false;
     img.onload = ready;
     img.onerror = ready;
     img.src = `file://${filePath}`;
   }
 
   if (queueCount > 1) {
+    const appearing = badge.hidden;
     badge.textContent = queueCount;
-    badge.style.display = 'flex';
-    pasteAllBtn.style.display = 'flex';
+    badge.hidden = false;
+    pasteAllBtn.hidden = false;
     pasteAllBtn.title = `Paste All ${queueCount} Screenshots`;
+    if (appearing) {
+      badge.classList.remove('t-badge-pop');
+      void badge.offsetWidth;
+      badge.classList.add('t-badge-pop');
+    }
   } else {
-    badge.style.display = 'none';
-    pasteAllBtn.style.display = 'none';
+    badge.hidden = true;
+    pasteAllBtn.hidden = true;
   }
 });
 
@@ -75,12 +89,23 @@ document.getElementById('btn-edit').addEventListener('click', () => {
 });
 
 function dismissWithAnimation(callback) {
-  const container = document.getElementById('container');
+  if (container.classList.contains('dismissing')) return;
   container.classList.add('dismissing');
-  container.addEventListener('animationend', () => {
+  window.ReticleUI.hideToast(container);
+
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    container.removeEventListener('transitionend', onEnd);
     if (callback) callback();
     window.api.dismissThumbnail();
-  }, { once: true });
+  };
+  const onEnd = (event) => {
+    if (event.target === container && event.propertyName === 'opacity') finish();
+  };
+  container.addEventListener('transitionend', onEnd);
+  setTimeout(finish, 350);
 }
 
 document.getElementById('btn-copy').addEventListener('click', () => {
