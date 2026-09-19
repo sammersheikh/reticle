@@ -1,66 +1,105 @@
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
+/* Reticle recording HUD: 176x40 draggable panel.
+   Tokens come from ../shared/theme.css. */
 
-html, body {
+html,
+body {
+  width: 100%;
+  height: 100%;
   background: transparent;
   overflow: hidden;
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
-  -webkit-font-smoothing: antialiased;
 }
 
 #hud {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   height: 40px;
-  padding: 0 8px 0 12px;
-  background: hsl(240 5% 13%);
-  border: 1px solid hsl(240 4% 20%);
-  border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  padding: 0 6px 0 12px;
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
   -webkit-app-region: drag;
 }
 
 #dot {
+  position: relative;
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #ff3b30;
-  box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.5);
-  animation: pulse 1.4s ease-out infinite;
+  background: var(--recording);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--recording) 55%, transparent);
 }
 
-@keyframes pulse {
-  0% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.45); }
-  70% { box-shadow: 0 0 0 6px rgba(255, 59, 48, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0); }
+#dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--recording);
+  opacity: 0;
+  animation: hud-pulse 1.8s var(--ease-smooth-out) infinite;
+}
+
+@keyframes hud-pulse {
+  0% { transform: scale(1); opacity: 0.45; }
+  70% { transform: scale(2.3); opacity: 0; }
+  100% { transform: scale(2.3); opacity: 0; }
 }
 
 #timer {
-  color: hsl(0 0% 98%);
+  flex: 1;
+  min-width: 0;
+  color: var(--foreground);
+  font-family: var(--font-mono);
   font-size: 13px;
-  font-variant-numeric: tabular-nums;
   font-weight: 600;
-  letter-spacing: 0.02em;
-  min-width: 42px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
 }
 
 #btn-stop {
   -webkit-app-region: no-drag;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
   height: 26px;
-  padding: 0 10px;
-  border: 1px solid hsl(0 62.8% 30.6% / 0.35);
-  border-radius: 7px;
-  background: hsl(0 62.8% 30.6% / 0.18);
-  color: hsl(0 72% 68%);
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--destructive) 30%, transparent);
+  border-radius: var(--radius-sm);
+  background: var(--destructive-muted);
+  color: var(--destructive);
+  font-family: inherit;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background var(--duration-quick) var(--ease-smooth-out),
+    border-color var(--duration-quick) var(--ease-smooth-out),
+    color var(--duration-quick) var(--ease-smooth-out),
+    transform var(--duration-micro) var(--ease-smooth-out);
 }
 
 #btn-stop:hover {
-  background: hsl(0 62.8% 30.6% / 0.3);
+  background: color-mix(in srgb, var(--destructive) 24%, transparent);
+  border-color: color-mix(in srgb, var(--destructive) 45%, transparent);
+  color: color-mix(in srgb, var(--destructive) 82%, white);
+}
+
+#btn-stop:active {
+  transform: scale(0.97);
+}
+
+#btn-stop svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #dot::after {
+    animation: none;
+  }
 }

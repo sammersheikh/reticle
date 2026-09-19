@@ -31,7 +31,7 @@ function updateSelection(x1, y1, x2, y2) {
   selection.style.height = `${height}px`;
   dim.style.display = 'none';
 
-  sizeLabel.style.display = 'block';
+  sizeLabel.classList.add('is-visible');
   sizeLabel.textContent = `${Math.round(width)} x ${Math.round(height)}`;
   const labelX = left;
   const labelY = top - 26 < 8 ? top + height + 8 : top - 26;
@@ -42,7 +42,7 @@ function updateSelection(x1, y1, x2, y2) {
 function resetSelection() {
   dragging = false;
   selection.style.display = 'none';
-  sizeLabel.style.display = 'none';
+  sizeLabel.classList.remove('is-visible');
   dim.style.display = 'block';
 }
 
@@ -59,6 +59,10 @@ document.addEventListener('mousedown', (e) => {
   startX = e.clientX;
   startY = e.clientY;
   updateSelection(startX, startY, startX, startY);
+
+  selection.classList.remove('is-entering');
+  void selection.offsetWidth;
+  selection.classList.add('is-entering');
 });
 
 document.addEventListener('mouseup', (e) => {

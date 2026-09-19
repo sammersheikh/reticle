@@ -1,9 +1,9 @@
-* {
-  margin: 0;
-  padding: 0;
-}
+/* Reticle recording frame: a 2px recording border around a transparent,
+   click-through window. The border sits in the 2px gutter that main.js
+   adds around the capture rect, so it never overlaps the capture region. */
 
-html, body {
+html,
+body {
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -13,7 +13,8 @@ html, body {
 #frame {
   position: fixed;
   inset: 0;
-  border: 2px solid #ff3b30;
+  border: 2px solid var(--recording);
+  border-radius: var(--radius-xs);
   box-sizing: border-box;
   pointer-events: none;
 }

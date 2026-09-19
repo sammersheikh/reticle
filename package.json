@@ -1,12 +1,13 @@
 {
   "name": "reticle",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Minimalist screenshot and annotation tool for macOS",
   "main": "main.js",
   "author": "Sammer Sheikh",
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
+    "preview:ui": "electron scripts/capture-ui.js",
     "test": "node --test src/*.test.js",
     "build": "electron-builder --mac"
   },

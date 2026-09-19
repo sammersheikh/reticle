@@ -1,9 +1,16 @@
-/* global fabric */
+/* global fabric, ReticleUI, reticleIcon */
 
 // Load Fabric.js from node_modules via dynamic script tag.
 const fabricScript = document.createElement('script');
 fabricScript.src = '../../node_modules/fabric/dist/fabric.min.js';
 document.head.appendChild(fabricScript);
+
+// One-time toolbar entrance via the shared stagger recipe
+const toolbarEl = document.getElementById('toolbar');
+if (toolbarEl && window.ReticleUI) {
+  toolbarEl.classList.add('t-stagger');
+  window.ReticleUI.stagger(toolbarEl);
+}
 
 // Queue image path if IPC arrives before Fabric loads
 let pendingImagePath = null;
@@ -31,11 +38,11 @@ function initEditor() {
   let copiedRegion = null;
   let copyToastTimer = null;
 
-  // Undo/Redo — stores {json, canvasWidth, canvasHeight} snapshots
+  // Undo/Redo - stores {json, canvasWidth, canvasHeight} snapshots
   let undoStack = [];
   let redoStack = [];
   let ignoreHistoryChange = false;
-  let baseState = null; // initial image load — undo floor
+  let baseState = null; // initial image load - undo floor
 
   // ── Canvas Setup ──
   canvas = new fabric.Canvas('canvas', {
@@ -43,14 +50,17 @@ function initEditor() {
     preserveObjectStacking: true,
   });
 
-  // ── Customize selection controls (shadcn-inspired) ──
+  // ── Customize selection controls (design-system tokens) ──
+  const borderStrong =
+    getComputedStyle(document.documentElement).getPropertyValue('--border-strong').trim() ||
+    'hsl(240 5% 24%)';
   fabric.Object.prototype.set({
     transparentCorners: false,
     cornerColor: 'hsl(0, 0%, 98%)',
     cornerStrokeColor: 'hsl(240, 3.7%, 15.9%)',
     cornerSize: 8,
     cornerStyle: 'circle',
-    borderColor: 'hsl(240, 5%, 64.9%)',
+    borderColor: borderStrong,
     borderScaleFactor: 1.5,
     borderDashArray: null,
     padding: 4,
@@ -98,7 +108,7 @@ function initEditor() {
     cornerSize: 16,
   });
 
-  // Save state BEFORE a change — captures what to undo back to
+  // Save state BEFORE a change - captures what to undo back to
   let lastState = null;
 
   function captureCurrentState() {
@@ -233,6 +243,32 @@ function initEditor() {
     });
   });
 
+  // Option sections fade/slide with the shared t-panel recipe.
+  // Hides wait for the exit transition before collapsing the layout.
+  const sectionHideTimers = new WeakMap();
+
+  function setSectionVisible(section, visible) {
+    if (!section) return;
+    const pending = sectionHideTimers.get(section);
+    if (pending) {
+      clearTimeout(pending);
+      sectionHideTimers.delete(section);
+    }
+    if (visible) {
+      section.style.display = 'flex';
+      requestAnimationFrame(() => section.classList.add('is-open'));
+    } else {
+      section.classList.remove('is-open');
+      sectionHideTimers.set(
+        section,
+        setTimeout(() => {
+          section.style.display = 'none';
+          sectionHideTimers.delete(section);
+        }, 350)
+      );
+    }
+  }
+
   function setTool(tool) {
     currentTool = tool;
     toolBtns.forEach((b) => b.classList.toggle('active', b.dataset.tool === tool));
@@ -246,8 +282,8 @@ function initEditor() {
     // Toggle option sections visibility
     const fillSection = document.getElementById('fill-section');
     const fontSection = document.getElementById('font-section');
-    fillSection.style.display = (tool === 'rect' || tool === 'oval') ? 'flex' : 'none';
-    fontSection.style.display = (tool === 'text') ? 'flex' : 'none';
+    setSectionVisible(fillSection, tool === 'rect' || tool === 'oval');
+    setSectionVisible(fontSection, tool === 'text');
 
     if (tool === 'freehand') {
       canvas.isDrawingMode = true;
@@ -297,7 +333,7 @@ function initEditor() {
           if (obj.stroke) obj.set('stroke', currentColor);
         });
       } else {
-        // Fallback — try both stroke and fill
+        // Fallback - try both stroke and fill
         if (active.stroke) active.set('stroke', currentColor);
         if (active.fill && active.fill !== 'transparent') active.set('fill', currentColor);
       }
@@ -550,7 +586,7 @@ function initEditor() {
     const h2x = end.x - headLen * Math.cos(angle + Math.PI / 6);
     const h2y = end.y - headLen * Math.sin(angle + Math.PI / 6);
 
-    // Single path: line + arrowhead — avoids group coordinate issues
+    // Single path: line + arrowhead - avoids group coordinate issues
     const pathStr = [
       `M ${start.x} ${start.y}`,
       `L ${end.x} ${end.y}`,
@@ -717,17 +753,20 @@ function initEditor() {
   }
 
   // ── Copy region ──
+  const copyToastIcon = document.querySelector('#copy-toast .copy-toast__icon');
+  if (copyToastIcon) copyToastIcon.innerHTML = reticleIcon('check', 13);
+
   function showCopyToast() {
     const toast = document.getElementById('copy-toast');
     if (!toast) return;
     toast.hidden = false;
-    requestAnimationFrame(() => toast.classList.add('visible'));
+    requestAnimationFrame(() => ReticleUI.showToast(toast));
     if (copyToastTimer) clearTimeout(copyToastTimer);
     copyToastTimer = setTimeout(() => {
-      toast.classList.remove('visible');
+      ReticleUI.hideToast(toast);
       copyToastTimer = setTimeout(() => {
         toast.hidden = true;
-      }, 200);
+      }, 260);
     }, 1800);
   }
 
