@@ -62,6 +62,7 @@ Existing capture keys plus: `onboardingSeen` (bool), `lastSeenWhatsNewVersion` (
 - Keep motion on the shared tokens; every recipe has a `prefers-reduced-motion` guard, keep it.
 - No emojis, no em-dashes or en-dashes in any output or string.
 - Git: never work on `main`. Feature branch, conventional commits, merge with `--no-ff` after approval.
+- Design changes: run `npm run preview:ui`, look at every affected PNG yourself, and embed screenshots of every affected surface (all onboarding pages, all Preferences panes, menu, editor, thumbnail, HUD) in the reply. The overlay cannot be captured; say so explicitly when it changes.
 
 ## Current state (2026-09-19)
 
