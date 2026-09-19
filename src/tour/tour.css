@@ -1,0 +1,227 @@
+html,
+body {
+  height: 100%;
+  background: transparent;
+}
+
+body {
+  padding: 28px;
+}
+
+#tour {
+  height: 100%;
+  width: 100%;
+  flex-direction: row;
+}
+
+/* ── Sidebar ────────────────────────────────────────────── */
+
+.tour__sidebar {
+  width: 252px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: hsl(240 6% 10% / 0.5);
+  border-radius: var(--radius-window) 0 0 var(--radius-window);
+  overflow: hidden;
+}
+
+.tour__sidebar-head {
+  padding: 18px 16px 10px;
+}
+.tour__sidebar-head h1 {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.tour__sidebar-head p {
+  margin-top: 2px;
+  font-size: var(--text-sm);
+}
+
+.tour__list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tour__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 9px;
+  color: hsl(0 0% 78%);
+  text-align: left;
+  transition:
+    background var(--duration-quick) var(--ease-smooth-out),
+    color var(--duration-quick) var(--ease-smooth-out),
+    transform var(--duration-micro) var(--ease-smooth-out);
+}
+.tour__item:hover {
+  background: hsl(0 0% 100% / 0.05);
+  color: var(--foreground);
+}
+.tour__item:active {
+  transform: scale(0.985);
+}
+.tour__item[aria-selected="true"] {
+  background: hsl(0 0% 100% / 0.08);
+  color: var(--foreground);
+}
+
+.tour__item-icon {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  flex: none;
+  color: var(--muted-foreground);
+}
+.tour__item[aria-selected="true"] .tour__item-icon {
+  color: var(--brand);
+}
+.tour__item-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.tour__item-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-base);
+  font-weight: 450;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tour__item[aria-selected="true"] .tour__item-title {
+  font-weight: 600;
+}
+
+.tour__new {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: hsl(22 70% 58% / 0.18);
+  color: hsl(22 85% 68%);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+/* ── Detail ─────────────────────────────────────────────── */
+
+.tour__divider {
+  width: 1px;
+  background: var(--hairline);
+}
+
+.tour__detail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tour__scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 26px 30px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tour__visual {
+  height: 156px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-xl);
+  background:
+    radial-gradient(120% 140% at 20% 0%, hsl(210 100% 62% / 0.14) 0%, transparent 55%),
+    radial-gradient(120% 140% at 90% 100%, hsl(268 80% 62% / 0.12) 0%, transparent 55%),
+    hsl(240 6% 11%);
+  border: 1px solid var(--hairline);
+  color: var(--brand);
+  transition: color var(--duration-fast) var(--ease-smooth-out);
+}
+.tour__visual svg {
+  width: 58px;
+  height: 58px;
+  stroke-width: 1.4;
+}
+
+.tour__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tour__heading .tour__new {
+  align-self: flex-start;
+  height: 18px;
+}
+
+.tour__title {
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.tour__tagline {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--brand);
+}
+
+.tour__body {
+  font-size: var(--text-base);
+  line-height: 1.6;
+  color: hsl(0 0% 88%);
+  max-width: 60ch;
+}
+
+.tour__howto {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tour__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tour__step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tour__step-num {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: var(--radius-full);
+  background: var(--brand-muted);
+  color: var(--brand);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tour__step-text {
+  font-size: var(--text-base);
+  line-height: 1.45;
+  color: hsl(0 0% 88%);
+  padding-top: 2px;
+}

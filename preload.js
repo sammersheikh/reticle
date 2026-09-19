@@ -45,6 +45,48 @@ contextBridge.exposeInMainWorld('api', {
   },
   openPath: (filePath) => ipcRenderer.invoke('open-path', filePath),
 
+  // Menu bar popover
+  menuReady: (height) => ipcRenderer.send('menu-ready', height),
+  menuHide: () => ipcRenderer.send('menu-hide'),
+  menuAction: (action) => ipcRenderer.send('menu-action', action),
+  onMenuState: (callback) => {
+    ipcRenderer.removeAllListeners('menu-state');
+    ipcRenderer.on('menu-state', (_, state) => callback(state));
+  },
+  onMenuClose: (callback) => {
+    ipcRenderer.removeAllListeners('menu-close');
+    ipcRenderer.on('menu-close', () => callback());
+  },
+
+  // Onboarding / What's New / Feature tour
+  onOnboardingInit: (callback) => {
+    ipcRenderer.removeAllListeners('onboarding-init');
+    ipcRenderer.on('onboarding-init', (_, data) => callback(data));
+  },
+  onboardingFinish: (seeTour) => ipcRenderer.invoke('onboarding-finish', seeTour),
+  onboardingReplaySeen: () => ipcRenderer.invoke('onboarding-replay-seen'),
+  onWhatsNewInit: (callback) => {
+    ipcRenderer.removeAllListeners('whats-new-init');
+    ipcRenderer.on('whats-new-init', (_, entry) => callback(entry));
+  },
+  whatsNewSeen: (seeTour) => ipcRenderer.invoke('whats-new-seen', seeTour),
+  onTourInit: (callback) => {
+    ipcRenderer.removeAllListeners('tour-init');
+    ipcRenderer.on('tour-init', (_, data) => callback(data));
+  },
+  closeTour: () => ipcRenderer.invoke('close-tour'),
+  closeWhatsNew: () => ipcRenderer.invoke('close-whats-new'),
+  closeOnboarding: () => ipcRenderer.invoke('close-onboarding'),
+  showWelcomeTour: () => ipcRenderer.invoke('show-onboarding'),
+  showWhatsNew: () => ipcRenderer.invoke('show-whats-new'),
+  showFeatureTour: () => ipcRenderer.invoke('show-tour'),
+  getPermissionStatus: () => ipcRenderer.invoke('get-permission-status'),
+  openPermissionSettings: () => ipcRenderer.invoke('open-permission-settings'),
+  onPermissionStatus: (callback) => {
+    ipcRenderer.removeAllListeners('permission-status');
+    ipcRenderer.on('permission-status', (_, status) => callback(status));
+  },
+
   // Events from main — each replaces the previous listener to prevent leaks
   onAutoDismiss: (callback) => {
     ipcRenderer.removeAllListeners('auto-dismiss');
