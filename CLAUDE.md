@@ -66,7 +66,7 @@ Existing capture keys plus: `onboardingSeen` (bool), `lastSeenWhatsNewVersion` (
 
 ## Current state (2026-09-19)
 
-`feature/ux-modernization` (unmerged at time of writing): full UI pass. Menu bar panel replaced the native context menu on left click (right click still pops the native menu); Preferences rebuilt with segmented panes, switches, and keycap shortcut recording; editor/thumbnail/HUD/overlay restyled onto the design system; first-run onboarding, What's New registry, and the feature tour added (v1.7.0). `scripts/capture-ui.js` is the visual QA harness.
+v1.7.0, merged to `main`: full UI pass. Menu bar panel replaced the native context menu on left click (right click still pops the native menu); Preferences rebuilt with segmented panes, switches, and keycap shortcut recording; editor/thumbnail/HUD/overlay restyled onto the design system; first-run onboarding, What's New registry, and the feature tour added. `scripts/capture-ui.js` is the visual QA harness.
 
 Not done / possible follow-ups:
 - The onboarding skill's macOS capture pipeline (real screen recordings in the tour cards) was not executed; the tour detail currently uses a large icon slot designed to be swapped for a real clip (`tour.js` `renderDetail` visual slot).
