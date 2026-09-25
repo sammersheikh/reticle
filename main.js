@@ -301,8 +301,11 @@ function pngFromDataURL(dataURL, scale) {
   return setPngScale(Buffer.from(base64Data, 'base64'), scale || 1);
 }
 
+let captureInProgress = false;
+
 async function doCapture(mode) {
   let imagePath = null;
+  captureInProgress = true;
   try {
     switch (mode) {
       case 'area':
@@ -322,6 +325,8 @@ async function doCapture(mode) {
       body: `Capture failed: ${err.message}. Check Screen Recording permission in System Settings.`,
     }).show();
     return;
+  } finally {
+    captureInProgress = false;
   }
 
   if (!imagePath) return; // User cancelled
@@ -1446,6 +1451,39 @@ function closeAuxWindow(which) {
   if (win && !win.isDestroyed()) win.close();
 }
 
+// A menu bar app almost never quits, so install-on-quit alone leaves
+// downloaded updates pending forever. Restart into the update as soon
+// as nothing is in use: no capture, recording, queue, or open window.
+let updateInstallTimer = null;
+
+function isAppIdle() {
+  if (captureInProgress || isRecording() || screenshotQueue.length > 0) return false;
+  if (overlayWindows.some((win) => win && !win.isDestroyed())) return false;
+  const windows = [
+    menuWindow,
+    onboardingWindow,
+    whatsNewWindow,
+    tourWindow,
+    thumbnailWindow,
+    editorWindow,
+    preferencesWindow,
+    recordHudWindow,
+  ];
+  return windows.every((win) => !win || win.isDestroyed() || !win.isVisible());
+}
+
+function installUpdateWhenIdle() {
+  if (updateInstallTimer) return;
+  const tryInstall = () => {
+    if (!isAppIdle()) return;
+    clearInterval(updateInstallTimer);
+    log.info('Updater: app idle, restarting to install update');
+    autoUpdater.quitAndInstall(true, true);
+  };
+  updateInstallTimer = setInterval(tryInstall, 60 * 1000);
+  tryInstall();
+}
+
 // Every window's UI renders at 100%. Chromium saves page zoom per page,
 // and the default View menu (Cmd +) used to zoom the editor chrome; that
 // saved level survived updates. Reset it on every load.
@@ -1530,15 +1568,19 @@ app.whenReady().then(() => {
   autoUpdater.on('update-available', (info) => console.log('Updater: update available', info.version));
   autoUpdater.on('update-not-available', () => console.log('Updater: no update available'));
   autoUpdater.on('download-progress', (p) => console.log('Updater: downloading', Math.round(p.percent) + '%'));
-  autoUpdater.on('update-downloaded', () => console.log('Updater: downloaded, will install on quit'));
+  autoUpdater.on('update-downloaded', (info) => {
+    log.info(`Updater: ${info.version} downloaded, installing when idle`);
+    installUpdateWhenIdle();
+  });
   autoUpdater.on('error', (err) => console.error('Updater error:', err));
 
   autoUpdater.checkForUpdatesAndNotify();
 
-  // Check for updates every 4 hours
+  // Check for updates every hour, and right after the Mac wakes
   setInterval(() => {
     autoUpdater.checkForUpdatesAndNotify();
-  }, 4 * 60 * 60 * 1000);
+  }, 60 * 60 * 1000);
+  powerMonitor.on('resume', () => autoUpdater.checkForUpdatesAndNotify());
 });
 
 app.on('will-quit', (event) => {
