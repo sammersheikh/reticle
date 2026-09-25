@@ -150,7 +150,7 @@ app.whenReady().then(async () => {
   onboarding.destroy();
 
   await surface('src/whats-new/whats-new.html', 536, 620, 'whats-new', (win) => {
-    win.webContents.send('whats-new-init', entryFor('1.7.0'));
+    win.webContents.send('whats-new-init', entryFor('1.7.1'));
   });
 
   const tour = makeWindow('src/tour/tour.html', 876, 656);
