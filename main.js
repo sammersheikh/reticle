@@ -1446,12 +1446,28 @@ function closeAuxWindow(which) {
   if (win && !win.isDestroyed()) win.close();
 }
 
+// Every window's UI renders at 100%. Chromium saves page zoom per page,
+// and the default View menu (Cmd +) used to zoom the editor chrome; that
+// saved level survived updates. Reset it on every load.
+app.on('web-contents-created', (_, contents) => {
+  contents.on('did-finish-load', () => {
+    contents.setZoomLevel(0);
+    contents.setVisualZoomLevelLimits(1, 1).catch(() => {});
+  });
+});
+
 // App lifecycle
 app.whenReady().then(() => {
   // Hide dock icon on macOS
   if (process.platform === 'darwin') {
     app.dock.hide();
   }
+
+  // Same as the default menu minus View, so nothing can page-zoom the UI.
+  // Edit stays for copy/paste in text fields.
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
+  );
 
   createTray();
   registerShortcuts();
