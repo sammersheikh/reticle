@@ -1,4 +1,4 @@
-/* global fabric, ReticleUI, reticleIcon */
+/* global fabric, ReticleUI, reticleIcon, ZoomMath, CopyRegion */
 
 // Load Fabric.js from node_modules via dynamic script tag.
 const fabricScript = document.createElement('script');
@@ -37,6 +37,20 @@ function initEditor() {
   let imageLoaded = false;
   let copiedRegion = null;
   let copyToastTimer = null;
+
+  // The scene is the image at full resolution (1 unit = 1 image pixel).
+  // imageScale is the capture's pixel density (2 on Retina) and zoom is
+  // CSS px per image pixel, so real size is zoom = 1 / imageScale.
+  let sceneW = 0;
+  let sceneH = 0;
+  let imageScale = 1;
+  let zoom = 1;
+  let zoomMode = 'fit'; // 'fit' tracks the window size, 'manual' holds the level
+  const canvasContainer = document.getElementById('canvas-container');
+
+  // Annotation sizes are chosen in points so they look the same on any
+  // capture density; convert to image pixels for the scene
+  const pt = (n) => n * imageScale;
 
   // Undo/Redo - stores {json, canvasWidth, canvasHeight} snapshots
   let undoStack = [];
@@ -114,8 +128,8 @@ function initEditor() {
   function captureCurrentState() {
     return {
       json: canvas.toJSON(['selectable', 'evented']),
-      canvasWidth: canvas.getWidth(),
-      canvasHeight: canvas.getHeight(),
+      canvasWidth: sceneW,
+      canvasHeight: sceneH,
     };
   }
 
@@ -131,8 +145,7 @@ function initEditor() {
 
   function restoreState(state) {
     ignoreHistoryChange = true;
-    canvas.setWidth(state.canvasWidth);
-    canvas.setHeight(state.canvasHeight);
+    setSceneSize(state.canvasWidth, state.canvasHeight);
     canvas.loadFromJSON(state.json, () => {
       canvas.renderAll();
       ignoreHistoryChange = false;
@@ -157,6 +170,119 @@ function initEditor() {
     undoStack.push(lastState);
     lastState = redoStack.pop();
     restoreState(lastState);
+  }
+
+  // ── Zoom ──
+  function availableViewSize() {
+    const style = getComputedStyle(canvasContainer);
+    return {
+      width: canvasContainer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      height: canvasContainer.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+    };
+  }
+
+  function fitZoomLevel() {
+    const view = availableViewSize();
+    return ZoomMath.fitZoom(sceneW, sceneH, view.width, view.height, imageScale);
+  }
+
+  function maxZoomLevel() {
+    return ZoomMath.maxCanvasZoom(sceneW, sceneH, window.devicePixelRatio);
+  }
+
+  // Resize the canvas to the scene at the new zoom, keeping the image
+  // point under `anchor` (client coords, default view center) in place
+  function applyZoom(nextZoom, anchor) {
+    const view = canvasContainer.getBoundingClientRect();
+    const ax = anchor ? anchor.x : view.left + view.width / 2;
+    const ay = anchor ? anchor.y : view.top + view.height / 2;
+    const before = canvas.upperCanvasEl.getBoundingClientRect();
+    const sx = (ax - before.left) / zoom;
+    const sy = (ay - before.top) / zoom;
+
+    zoom = nextZoom;
+    // Above real size, show crisp pixels instead of a smeared upscale
+    canvas.imageSmoothingEnabled = zoom * imageScale <= 1;
+    canvas.setDimensions({
+      width: Math.max(1, Math.round(sceneW * zoom)),
+      height: Math.max(1, Math.round(sceneH * zoom)),
+    });
+    canvas.setViewportTransform([zoom, 0, 0, zoom, 0, 0]);
+    canvas.requestRenderAll();
+
+    const after = canvas.upperCanvasEl.getBoundingClientRect();
+    canvasContainer.scrollLeft += after.left + sx * zoom - ax;
+    canvasContainer.scrollTop += after.top + sy * zoom - ay;
+    updateZoomLabel();
+  }
+
+  function setSceneSize(width, height) {
+    sceneW = width;
+    sceneH = height;
+    const target = zoomMode === 'fit' ? fitZoomLevel() : ZoomMath.clampZoom(zoom, imageScale, maxZoomLevel());
+    applyZoom(target);
+  }
+
+  function setZoomLevel(nextZoom, anchor) {
+    if (!sceneW) return;
+    zoomMode = 'manual';
+    applyZoom(ZoomMath.clampZoom(nextZoom, imageScale, maxZoomLevel()), anchor);
+  }
+
+  function zoomToFit() {
+    if (!sceneW) return;
+    zoomMode = 'fit';
+    applyZoom(fitZoomLevel());
+  }
+
+  function handleZoomAction(action) {
+    if (action === 'in') setZoomLevel(ZoomMath.stepZoom(zoom, 1, imageScale));
+    else if (action === 'out') setZoomLevel(ZoomMath.stepZoom(zoom, -1, imageScale));
+    else if (action === 'actual') setZoomLevel(ZoomMath.actualSizeZoom(imageScale));
+    else if (action === 'fit') zoomToFit();
+  }
+
+  const zoomLevelEl = document.getElementById('zoom-level');
+  function updateZoomLabel() {
+    zoomLevelEl.textContent = `${ZoomMath.zoomPercent(zoom, imageScale)}%`;
+  }
+
+  document.getElementById('btn-zoom-out').innerHTML = reticleIcon('minus', 14);
+  document.getElementById('btn-zoom-in').innerHTML = reticleIcon('plus', 14);
+  document.getElementById('btn-zoom-out').addEventListener('click', () => handleZoomAction('out'));
+  document.getElementById('btn-zoom-in').addEventListener('click', () => handleZoomAction('in'));
+  document.getElementById('btn-zoom-fit').addEventListener('click', () => handleZoomAction('fit'));
+  zoomLevelEl.addEventListener('click', () => {
+    const atActual = ZoomMath.zoomPercent(zoom, imageScale) === 100;
+    handleZoomAction(atActual ? 'fit' : 'actual');
+  });
+
+  // Cmd +/-/0/9 are routed from the main process so the app menu cannot
+  // zoom the whole page instead
+  window.api.onEditorZoom(handleZoomAction);
+
+  // Pinch (ctrlKey wheel) or Cmd+scroll zooms around the cursor; plain
+  // two-finger scroll pans the view natively
+  canvasContainer.addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const delta = Math.max(-50, Math.min(50, e.deltaY));
+      setZoomLevel(zoom * Math.exp(-delta * 0.01), { x: e.clientX, y: e.clientY });
+    },
+    { passive: false }
+  );
+
+  window.addEventListener('resize', () => {
+    if (zoomMode === 'fit' && sceneW) applyZoom(fitZoomLevel());
+  });
+
+  // Export a scene rect (default: the whole image) at full resolution,
+  // independent of the current zoom
+  function sceneDataURL(rect) {
+    const r = rect || { left: 0, top: 0, width: sceneW, height: sceneH };
+    return canvas.toDataURL({ format: 'png', ...ZoomMath.sceneRectToCrop(r, zoom) });
   }
 
   // ── Load default tool from preferences ──
@@ -196,9 +322,11 @@ function initEditor() {
     if (!imageLoaded) loadImage(imagePath);
   });
 
-  function loadImage(imagePath) {
+  async function loadImage(imagePath) {
     if (imageLoaded) return;
     imageLoaded = true;
+
+    const scale = await window.api.getImageScale(imagePath).catch(() => 1);
 
     fabric.Image.fromURL(`file://${imagePath}`, (img) => {
       if (!img || !img.width) {
@@ -207,22 +335,15 @@ function initEditor() {
         return;
       }
 
-      // Scale image to fit the available canvas container
-      const container = document.getElementById('canvas-container');
-      const maxW = container.clientWidth;
-      const maxH = container.clientHeight;
-      const scale = Math.min(1, maxW / img.width, maxH / img.height);
-      const displayW = Math.round(img.width * scale);
-      const displayH = Math.round(img.height * scale);
-
-      canvas.setWidth(displayW);
-      canvas.setHeight(displayH);
+      // Keep every image pixel in the scene; zoom handles the display size
+      imageScale = scale || 1;
+      zoomMode = 'fit';
+      setSceneSize(img.width, img.height);
       canvas.setBackgroundImage(img, canvas.renderAll.bind(canvas), {
         originX: 'left',
         originY: 'top',
-        scaleX: scale,
-        scaleY: scale,
       });
+      if (canvas.isDrawingMode) canvas.freeDrawingBrush.width = pt(strokeWidth);
 
       // Save as base state (undo floor)
       baseState = captureCurrentState();
@@ -288,7 +409,7 @@ function initEditor() {
     if (tool === 'freehand') {
       canvas.isDrawingMode = true;
       canvas.freeDrawingBrush.color = currentColor;
-      canvas.freeDrawingBrush.width = strokeWidth;
+      canvas.freeDrawingBrush.width = pt(strokeWidth);
     }
 
     if (tool === 'select') {
@@ -368,7 +489,7 @@ function initEditor() {
       document.querySelectorAll('.stroke-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       if (canvas.isDrawingMode) {
-        canvas.freeDrawingBrush.width = strokeWidth;
+        canvas.freeDrawingBrush.width = pt(strokeWidth);
       }
     });
   });
@@ -503,7 +624,7 @@ function initEditor() {
           height: Math.abs(height),
           fill: isFilled ? currentColor : 'transparent',
           stroke: currentColor,
-          strokeWidth: strokeWidth,
+          strokeWidth: pt(strokeWidth),
           strokeUniform: true,
         });
       }
@@ -521,7 +642,7 @@ function initEditor() {
           ry: Math.abs(height) / 2,
           fill: isFilled ? currentColor : 'transparent',
           stroke: currentColor,
-          strokeWidth: strokeWidth,
+          strokeWidth: pt(strokeWidth),
           strokeUniform: true,
         });
       }
@@ -529,7 +650,7 @@ function initEditor() {
       case 'line':
         return new fabric.Line([start.x, start.y, end.x, end.y], {
           stroke: currentColor,
-          strokeWidth: strokeWidth,
+          strokeWidth: pt(strokeWidth),
           strokeUniform: true,
         });
 
@@ -552,8 +673,8 @@ function initEditor() {
           height: Math.abs(height),
           fill: 'rgba(56, 189, 248, 0.18)',
           stroke: '#38bdf8',
-          strokeWidth: 1,
-          strokeDashArray: [5, 5],
+          strokeWidth: 1 / zoom,
+          strokeDashArray: [5 / zoom, 5 / zoom],
         });
 
       case 'blur':
@@ -566,8 +687,8 @@ function initEditor() {
           height: Math.abs(height),
           fill: tool === 'crop' ? 'rgba(255,255,255,0.2)' : 'rgba(0,100,255,0.2)',
           stroke: tool === 'crop' ? '#fff' : '#0066ff',
-          strokeWidth: 1,
-          strokeDashArray: [5, 5],
+          strokeWidth: 1 / zoom,
+          strokeDashArray: [5 / zoom, 5 / zoom],
         });
 
       default:
@@ -577,7 +698,7 @@ function initEditor() {
 
   // ── Arrow ──
   function createArrow(start, end) {
-    const headLen = 15;
+    const headLen = pt(15);
     const angle = Math.atan2(end.y - start.y, end.x - start.x);
 
     // Arrowhead points
@@ -598,7 +719,7 @@ function initEditor() {
     return new fabric.Path(pathStr, {
       fill: null,
       stroke: currentColor,
-      strokeWidth: strokeWidth,
+      strokeWidth: pt(strokeWidth),
       strokeLineCap: 'round',
       strokeLineJoin: 'round',
       strokeUniform: true,
@@ -611,9 +732,9 @@ function initEditor() {
   function placeText(pointer) {
     // Bound the box to the image so long text wraps instead of running
     // off the edge and getting clipped in the export
-    const margin = 8;
-    const minWidth = 120;
-    const canvasW = canvas.getWidth();
+    const margin = pt(8);
+    const minWidth = pt(120);
+    const canvasW = sceneW;
     let left = pointer.x;
     let width = canvasW - left - margin;
     if (width < minWidth) {
@@ -626,7 +747,7 @@ function initEditor() {
       top: pointer.y,
       width,
       fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
-      fontSize: fontSize,
+      fontSize: pt(fontSize),
       fill: currentColor,
       editable: true,
       selectable: true,
@@ -640,7 +761,7 @@ function initEditor() {
 
     // Keep the box on the image if wrapping grows it past the bottom edge
     text.on('changed', () => {
-      const bottomOverflow = text.top + text.getScaledHeight() - canvas.getHeight();
+      const bottomOverflow = text.top + text.getScaledHeight() - sceneH;
       if (bottomOverflow > 0) {
         text.set('top', Math.max(0, text.top - bottomOverflow));
       }
@@ -654,7 +775,7 @@ function initEditor() {
 
   // ── Counter ──
   function placeCounter(pointer) {
-    const radius = 16;
+    const radius = pt(16);
 
     // Pick contrasting text color
     const hex = currentColor.replace('#', '');
@@ -672,7 +793,7 @@ function initEditor() {
     });
 
     const number = new fabric.Text(String(counterValue), {
-      fontSize: 16,
+      fontSize: pt(16),
       fill: textColor,
       fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
       fontWeight: 'bold',
@@ -696,28 +817,19 @@ function initEditor() {
   // Pixelates from the current canvas rendering (including annotations),
   // not just the original background image.
   function applyPixelate(start, end) {
-    const left = Math.round(Math.min(start.x, end.x));
-    const top = Math.round(Math.min(start.y, end.y));
-    const width = Math.round(Math.abs(end.x - start.x));
-    const height = Math.round(Math.abs(end.y - start.y));
-
-    if (width < 5 || height < 5) return;
+    const rect = CopyRegion.normalizeCopyRect(start, end, { width: sceneW, height: sceneH }, 5);
+    if (!rect) return;
+    const { left, top, width, height } = rect;
 
     // Get the current canvas content (with all annotations) for the selected region
     canvas.discardActiveObject();
     canvas.renderAll();
-    const regionDataURL = canvas.toDataURL({
-      format: 'png',
-      left: left,
-      top: top,
-      width: width,
-      height: height,
-    });
+    const regionDataURL = sceneDataURL(rect);
 
     const img = new Image();
     img.onload = () => {
       // Pixelate: downscale then upscale
-      const pixelSize = 10;
+      const pixelSize = pt(10);
       const smallW = Math.max(1, Math.ceil(width / pixelSize));
       const smallH = Math.max(1, Math.ceil(height / pixelSize));
 
@@ -772,24 +884,18 @@ function initEditor() {
 
   function copySelectedRegion(start, end) {
     const rect = CopyRegion.normalizeCopyRect(start, end, {
-      width: canvas.getWidth(),
-      height: canvas.getHeight(),
+      width: sceneW,
+      height: sceneH,
     });
     if (!rect) return;
 
     canvas.discardActiveObject();
     canvas.renderAll();
 
-    const dataURL = canvas.toDataURL({
-      format: 'png',
-      left: rect.left,
-      top: rect.top,
-      width: rect.width,
-      height: rect.height,
-    });
+    const dataURL = sceneDataURL(rect);
 
     copiedRegion = { dataURL, width: rect.width, height: rect.height };
-    window.api.copyImageToClipboard(dataURL);
+    window.api.copyImageToClipboard(dataURL, imageScale);
     showCopyToast();
   }
 
@@ -799,8 +905,8 @@ function initEditor() {
     const layout = CopyRegion.makeStampLayout(
       copiedRegion.width,
       copiedRegion.height,
-      canvas.getWidth(),
-      canvas.getHeight()
+      sceneW,
+      sceneH
     );
 
     fabric.Image.fromURL(copiedRegion.dataURL, (img) => {
@@ -823,29 +929,18 @@ function initEditor() {
 
   // ── Crop ──
   function applyCrop(start, end) {
-    const left = Math.round(Math.min(start.x, end.x));
-    const top = Math.round(Math.min(start.y, end.y));
-    const width = Math.round(Math.abs(end.x - start.x));
-    const height = Math.round(Math.abs(end.y - start.y));
+    const rect = CopyRegion.normalizeCopyRect(start, end, { width: sceneW, height: sceneH });
+    if (!rect) return;
 
-    if (width < 10 || height < 10) return;
-
-    // Flatten current canvas to an image
-    const dataURL = canvas.toDataURL({
-      format: 'png',
-      left: left,
-      top: top,
-      width: width,
-      height: height,
-    });
-
-    // Clear canvas and set new dimensions
-    canvas.clear();
-    canvas.setWidth(width);
-    canvas.setHeight(height);
+    // Flatten current canvas to an image at full resolution
+    const dataURL = sceneDataURL(rect);
 
     fabric.Image.fromURL(dataURL, (img) => {
       if (!img) return;
+      // Swap only once the flattened image is ready, so there is no blank frame
+      canvas.clear();
+      zoomMode = 'fit';
+      setSceneSize(rect.width, rect.height);
       canvas.setBackgroundImage(img, canvas.renderAll.bind(canvas), {
         originX: 'left',
         originY: 'top',
@@ -963,8 +1058,9 @@ function initEditor() {
     if (!queuePaths[queueIndex]) return;
     queueCanvasStates[queuePaths[queueIndex]] = {
       json: canvas.toJSON(['selectable', 'evented']),
-      canvasWidth: canvas.getWidth(),
-      canvasHeight: canvas.getHeight(),
+      canvasWidth: sceneW,
+      canvasHeight: sceneH,
+      imageScale,
       undoStack: [...undoStack],
       redoStack: [...redoStack],
       lastState: lastState,
@@ -976,8 +1072,9 @@ function initEditor() {
     const saved = queueCanvasStates[path];
     if (saved) {
       ignoreHistoryChange = true;
-      canvas.setWidth(saved.canvasWidth);
-      canvas.setHeight(saved.canvasHeight);
+      imageScale = saved.imageScale || 1;
+      zoomMode = 'fit';
+      setSceneSize(saved.canvasWidth, saved.canvasHeight);
       canvas.loadFromJSON(saved.json, () => {
         canvas.renderAll();
         ignoreHistoryChange = false;
@@ -1031,7 +1128,7 @@ function initEditor() {
     // Deselect everything first to avoid selection handles in export
     canvas.discardActiveObject();
     canvas.renderAll();
-    return canvas.toDataURL({ format: 'png', multiplier: 1 });
+    return sceneDataURL();
   }
 
   document.getElementById('btn-discard').addEventListener('click', () => {
@@ -1040,7 +1137,7 @@ function initEditor() {
 
   document.getElementById('btn-save').addEventListener('click', async () => {
     const dataURL = getExportDataURL();
-    const filePath = await window.api.saveToFile(dataURL);
+    const filePath = await window.api.saveToFile(dataURL, imageScale);
     if (filePath) {
       window.api.closeEditor();
     }
@@ -1048,7 +1145,7 @@ function initEditor() {
 
   document.getElementById('btn-copy').addEventListener('click', () => {
     const dataURL = getExportDataURL();
-    window.api.copyImageToClipboard(dataURL);
+    window.api.copyImageToClipboard(dataURL, imageScale);
     window.api.closeEditor();
   });
 
@@ -1060,9 +1157,11 @@ function initEditor() {
         const saved = queueCanvasStates[queuePaths[i]];
         if (saved) {
           // Export annotated version
+          // Scene-sized and 1x backing store: this is a full-res export
           const tempFabric = new fabric.StaticCanvas(null, {
             width: saved.canvasWidth,
             height: saved.canvasHeight,
+            enableRetinaScaling: false,
           });
           await new Promise((resolve) => {
             tempFabric.loadFromJSON(saved.json, () => {
@@ -1071,7 +1170,7 @@ function initEditor() {
             });
           });
           const dataURL = tempFabric.toDataURL({ format: 'png', multiplier: 1 });
-          const filePath = await window.api.saveToFile(dataURL);
+          const filePath = await window.api.saveToFile(dataURL, saved.imageScale || 1);
           if (filePath) allPaths.push(filePath);
           tempFabric.dispose();
         } else {
@@ -1094,6 +1193,6 @@ function initEditor() {
 
   document.getElementById('btn-save-as').addEventListener('click', async () => {
     const dataURL = getExportDataURL();
-    await window.api.saveAs(dataURL);
+    await window.api.saveAs(dataURL, imageScale);
   });
 }

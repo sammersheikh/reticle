@@ -28,6 +28,7 @@ const { captureArea, captureFullscreen, captureWindow, cleanupAllTempFiles, star
 const { generateSmartFilename } = require('./src/smart-name');
 const { resolveApiKey } = require('./src/deepseek-name');
 const { normalizeRect, isValidRect, recordingFilename, formatTimer, placeHud, isVideoPath } = require('./src/record-utils');
+const { readPngScale, setPngScale } = require('./src/png-dpi');
 const { entryFor: whatsNewEntryFor } = require('./src/updates/whats-new');
 const { TOUR_FEATURES } = require('./src/tour/tour-data');
 const Store = require('electron-store');
@@ -273,6 +274,33 @@ function encodePNG(width, height, rgbaBuffer) {
   return nativeImage.createFromBuffer(png);
 }
 
+// Put PNG bytes on the clipboard as-is. clipboard.writeImage re-encodes
+// through a bitmap and drops the 144 dpi tag, so Retina captures would
+// paste at double size; public.png keeps the tag intact.
+function writePngToClipboard(buffer) {
+  try {
+    clipboard.writeBuffer('public.png', buffer);
+  } catch (err) {
+    log.error('public.png clipboard write failed, falling back to writeImage:', err);
+    const image = nativeImage.createFromBuffer(buffer);
+    if (!image.isEmpty()) clipboard.writeImage(image);
+  }
+}
+
+function copyImageFileToClipboard(filePath) {
+  try {
+    const buffer = fs.readFileSync(filePath);
+    if (buffer.length) writePngToClipboard(buffer);
+  } catch (err) {
+    log.error('Failed to copy image to clipboard:', err);
+  }
+}
+
+function pngFromDataURL(dataURL, scale) {
+  const base64Data = dataURL.split(',')[1] || dataURL;
+  return setPngScale(Buffer.from(base64Data, 'base64'), scale || 1);
+}
+
 async function doCapture(mode) {
   let imagePath = null;
   try {
@@ -319,16 +347,7 @@ async function doCapture(mode) {
   // on the main process and must not sit on the critical path.
   showThumbnail(imagePath, true);
 
-  setImmediate(() => {
-    try {
-      const image = nativeImage.createFromPath(imagePath);
-      if (!image.isEmpty()) {
-        clipboard.writeImage(image);
-      }
-    } catch (err) {
-      log.error('Failed to auto-copy screenshot to clipboard:', err);
-    }
-  });
+  setImmediate(() => copyImageFileToClipboard(imagePath));
 
   if (store.get('autoSave')) {
     generateFilenameForImage(imagePath).then((filename) => {
@@ -708,6 +727,17 @@ function openEditor(imagePath) {
   currentImagePath = firstImage;
   editorWindow.loadFile('src/editor/editor.html');
 
+  // Cmd +/-/0/9 zoom the image, not the page. Without this the default
+  // app menu's View > Zoom scales the whole editor UI instead.
+  editorWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !(input.meta || input.control) || input.alt) return;
+    const actions = { '=': 'in', '+': 'in', '-': 'out', _: 'out', 0: 'actual', 9: 'fit' };
+    const action = actions[input.key];
+    if (!action) return;
+    event.preventDefault();
+    editorWindow.webContents.send('editor-zoom', action);
+  });
+
   editorWindow.webContents.once('did-finish-load', () => {
     // Show editor and dismiss thumbnail only after content is ready
     if (editorWindow) {
@@ -837,10 +867,7 @@ ipcMain.handle('copy-to-clipboard', (_, filePath) => {
     writeFileToClipboard(filePath);
     return;
   }
-  const image = nativeImage.createFromPath(filePath);
-  if (!image.isEmpty()) {
-    clipboard.writeImage(image);
-  }
+  copyImageFileToClipboard(filePath);
 });
 
 ipcMain.on('overlay-complete', (_, points) => {
@@ -879,8 +906,7 @@ ipcMain.handle('get-queue-count', () => {
 function copyAllToClipboard() {
   if (screenshotQueue.length === 0) return;
   if (screenshotQueue.length === 1) {
-    const image = nativeImage.createFromPath(screenshotQueue[0]);
-    if (!image.isEmpty()) clipboard.writeImage(image);
+    copyImageFileToClipboard(screenshotQueue[0]);
   } else {
     // Write as file list — pasteable into Finder, Slack, etc.
     clipboard.writeBuffer('NSFilenamesPboardType',
@@ -943,20 +969,19 @@ ipcMain.handle('set-editor-image', (_, imagePath) => {
   }
 });
 
-ipcMain.handle('save-to-file', async (_, dataURL) => {
+ipcMain.handle('save-to-file', async (_, dataURL, scale) => {
   const folder = ensureSaveFolder();
   // Write to temp file first for OCR, then rename
   const tempName = `_temp_${Date.now()}.png`;
   const tempPath = path.join(folder, tempName);
-  const base64Data = dataURL.split(',')[1] || dataURL;
-  await fs.promises.writeFile(tempPath, base64Data, 'base64');
+  await fs.promises.writeFile(tempPath, pngFromDataURL(dataURL, scale));
   const filename = await generateFilenameForImage(tempPath);
   const filePath = path.join(folder, filename);
   await fs.promises.rename(tempPath, filePath);
   return filePath;
 });
 
-ipcMain.handle('save-as', async (_, dataURL) => {
+ipcMain.handle('save-as', async (_, dataURL, scale) => {
   const filename = generateFilename();
   const parentWindow = editorWindow || null;
   const result = await dialog.showSaveDialog(parentWindow, {
@@ -964,21 +989,34 @@ ipcMain.handle('save-as', async (_, dataURL) => {
     filters: [{ name: 'PNG Images', extensions: ['png'] }],
   });
   if (result.canceled) return null;
-  const base64Data = dataURL.split(',')[1] || dataURL;
-  await fs.promises.writeFile(result.filePath, base64Data, 'base64');
+  await fs.promises.writeFile(result.filePath, pngFromDataURL(dataURL, scale));
   return result.filePath;
 });
 
-ipcMain.handle('copy-image-to-clipboard', (_, dataURL) => {
-  const image = nativeImage.createFromDataURL(dataURL);
-  clipboard.writeImage(image);
+ipcMain.handle('copy-image-to-clipboard', (_, dataURL, scale) => {
+  writePngToClipboard(pngFromDataURL(dataURL, scale));
+});
+
+// Pixel density of a capture on disk (2 for Retina), so the editor can
+// show it at real size and export at full resolution
+ipcMain.handle('get-image-scale', async (_, filePath) => {
+  try {
+    const handle = await fs.promises.open(filePath, 'r');
+    try {
+      const { buffer, bytesRead } = await handle.read(Buffer.alloc(4096), 0, 4096, 0);
+      return readPngScale(buffer.subarray(0, bytesRead));
+    } finally {
+      await handle.close();
+    }
+  } catch (err) {
+    return 1;
+  }
 });
 
 ipcMain.handle('copy-files-to-clipboard', (_, paths) => {
   if (!paths || paths.length === 0) return;
   if (paths.length === 1) {
-    const image = nativeImage.createFromPath(paths[0]);
-    if (!image.isEmpty()) clipboard.writeImage(image);
+    copyImageFileToClipboard(paths[0]);
   } else {
     clipboard.writeBuffer('NSFilenamesPboardType',
       Buffer.from(
@@ -1255,8 +1293,7 @@ function handleMenuAction(action) {
         if (isVideoPath(currentImagePath)) {
           writeFileToClipboard(currentImagePath);
         } else {
-          const image = nativeImage.createFromPath(currentImagePath);
-          if (!image.isEmpty()) clipboard.writeImage(image);
+          copyImageFileToClipboard(currentImagePath);
         }
       }
       break;
