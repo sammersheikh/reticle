@@ -1,6 +1,6 @@
 {
   "name": "reticle",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "Minimalist screenshot and annotation tool for macOS",
   "main": "main.js",
   "author": "Sammer Sheikh",

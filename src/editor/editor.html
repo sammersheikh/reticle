@@ -108,9 +108,11 @@
     </div>
   </div>
 
-  <!-- Canvas Container -->
-  <div id="canvas-container">
-    <canvas id="canvas"></canvas>
+  <!-- Canvas: the stage pins overlays, the container scrolls when zoomed in -->
+  <div id="canvas-stage">
+    <div id="canvas-container">
+      <canvas id="canvas"></canvas>
+    </div>
     <div id="copy-toast" class="t-toast" hidden>
       <span class="copy-toast__icon" aria-hidden="true"></span>
       <span>Copied. ⌘V to paste</span>
@@ -130,6 +132,12 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 6 15 12 9 18"/></svg>
         </button>
       </div>
+      <div id="zoom-controls">
+        <button id="btn-zoom-out" class="btn btn--ghost" title="Zoom out (⌘-)"></button>
+        <button id="zoom-level" class="mono" title="Toggle actual size (⌘0) and fit (⌘9)">100%</button>
+        <button id="btn-zoom-in" class="btn btn--ghost" title="Zoom in (⌘+)"></button>
+        <button id="btn-zoom-fit" class="btn btn--ghost" title="Zoom to fit (⌘9)">Fit</button>
+      </div>
     </div>
     <div class="action-right">
       <button id="btn-save" class="btn btn--primary">Save to Disk</button>
@@ -141,6 +149,7 @@
   </div>
 
   <script src="../copy-region.js"></script>
+  <script src="../zoom-math.js"></script>
   <script src="../shared/icons.js"></script>
   <script src="../shared/ui.js"></script>
   <script src="editor.js"></script>

@@ -7,7 +7,7 @@ macOS menu bar screenshot + annotation app. Electron 28, Fabric.js 5, electron-s
 | Task | Command |
 |------|---------|
 | Run the app | `npm start` |
-| Unit tests | `npm test` (node --test, 37 tests) |
+| Unit tests | `npm test` (node --test, 57 tests) |
 | Render every UI surface to PNGs | `npm run preview:ui` (writes to `/tmp/reticle-ui/<timestamp>/`) |
 | Build DMG | `npm run build` |
 
@@ -37,6 +37,14 @@ Shared design system (the source of truth for any UI work):
 - `src/shared/icons.js` - `reticleIcon(name, size)` returns an inline SVG string.
 
 Every surface is transparent + CSS-rounded + CSS-shadowed, with 28px body padding for aux windows (10px for the menu popover) so the shadow is not clipped.
+
+## Capture resolution and editor zoom
+
+- macOS captures are 2x pixels tagged 144 dpi. `src/png-dpi.js` reads/writes that pHYs tag.
+- Editor scene = image pixels at full resolution. `imageScale` is the capture density, `zoom` is CSS px per image px, so real size is `zoom = 1 / imageScale` (shown as 100%). Math lives in `src/zoom-math.js`.
+- Annotation sizes go through `pt()` so they are in points. Every export goes through `sceneDataURL()` (full res regardless of zoom) and passes `imageScale` to main, which re-tags the PNG.
+- Clipboard writes use `public.png` raw bytes, not `clipboard.writeImage` (that drops the dpi tag and pastes at double size).
+- Cmd +/-/0/9 are intercepted in `before-input-event` on the editor so the default View menu cannot page-zoom the UI.
 
 ## Update system (per-release placards)
 

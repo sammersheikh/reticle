@@ -9,6 +9,15 @@
    version, keep bullets to 3-5 short lines with a shared icon name. */
 
 const entries = {
+  '1.7.1': {
+    version: '1.7.1',
+    title: 'Sharp at real size',
+    bullets: [
+      { icon: 'image', text: 'Retina screenshots now open at their true size, crisp instead of doubled and blurry.' },
+      { icon: 'plus', text: 'Zoom the editor with the new controls, Cmd plus and minus, or a trackpad pinch.' },
+      { icon: 'download', text: 'Saves and copies keep full resolution, and pastes land at the right size.' },
+    ],
+  },
   '1.7.0': {
     version: '1.7.0',
     title: 'A sharper Reticle',

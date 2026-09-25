@@ -15,6 +15,7 @@ fs.mkdirSync(OUT, { recursive: true });
 
 const { TOUR_FEATURES } = require(path.join(ROOT, 'src/tour/tour-data'));
 const { entryFor } = require(path.join(ROOT, 'src/updates/whats-new'));
+const { readPngScale, setPngScale } = require(path.join(ROOT, 'src/png-dpi'));
 
 const SAMPLE_IMG = path.join(ROOT, 'build/icon.png');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -53,8 +54,10 @@ ipcMain.handle('close-onboarding', () => {});
 ipcMain.handle('show-onboarding', () => {});
 ipcMain.handle('show-whats-new', () => {});
 ipcMain.handle('show-tour', () => {});
-ipcMain.handle('get-image-path', () => SAMPLE_IMG);
+let editorImage = SAMPLE_IMG;
+ipcMain.handle('get-image-path', () => editorImage);
 ipcMain.handle('get-queue', () => ({ paths: [SAMPLE_IMG], currentIndex: 0 }));
+ipcMain.handle('get-image-scale', (_, p) => readPngScale(fs.readFileSync(p)));
 ipcMain.on('menu-ready', () => {});
 ipcMain.on('menu-hide', () => {});
 ipcMain.on('menu-action', () => {});
@@ -84,8 +87,19 @@ function makeWindow(file, width, height) {
 async function shoot(win, name) {
   await wait(900);
   const image = await win.webContents.capturePage();
-  fs.writeFileSync(path.join(OUT, name + '.png'), image.toPNG());
+  const png = image.toPNG();
+  fs.writeFileSync(path.join(OUT, name + '.png'), png);
   console.log('captured', name);
+  // Pixel density of the capture (2 on Retina), for reuse as editor samples
+  const scale = Math.round((png.readUInt32BE(16) / win.getContentSize()[0]) * 100) / 100;
+  return { png, scale };
+}
+
+// Save a surface capture tagged with its density, like screencapture does
+function saveSample(shot, name) {
+  const file = path.join(OUT, '_sample-' + name + '.png');
+  fs.writeFileSync(file, setPngScale(shot.png, shot.scale));
+  return file;
 }
 
 async function surface(file, width, height, name, init) {
@@ -136,21 +150,20 @@ app.whenReady().then(async () => {
   onboarding.destroy();
 
   await surface('src/whats-new/whats-new.html', 536, 620, 'whats-new', (win) => {
-    win.webContents.send('whats-new-init', entryFor('1.7.0'));
+    win.webContents.send('whats-new-init', entryFor('1.7.1'));
   });
 
-  await surface('src/editor/editor.html', 1280, 820, 'editor', (win) => {
-    win.webContents.send('editor-image', SAMPLE_IMG);
-  });
-
-  await surface('src/tour/tour.html', 876, 656, 'tour', (win) => {
-    win.webContents.send('tour-init', { features: TOUR_FEATURES, initialId: 'menu-bar-panel' });
-  });
+  const tour = makeWindow('src/tour/tour.html', 876, 656);
+  await new Promise((resolve) => tour.webContents.once('did-finish-load', resolve));
+  tour.showInactive();
+  tour.webContents.send('tour-init', { features: TOUR_FEATURES, initialId: 'menu-bar-panel' });
+  const tourSample = saveSample(await shoot(tour, 'tour'), 'tour');
+  tour.destroy();
 
   const prefs = makeWindow('src/preferences/preferences.html', 480, 800);
   await new Promise((resolve) => prefs.webContents.once('did-finish-load', resolve));
   prefs.showInactive();
-  await shoot(prefs, 'preferences-general');
+  const prefsSample = saveSample(await shoot(prefs, 'preferences-general'), 'preferences');
   for (const pane of ['naming', 'shortcuts', 'about']) {
     await prefs.webContents.executeJavaScript(
       "document.querySelector('.segmented__item[data-value=\"" + pane + "\"]').click()"
@@ -158,6 +171,25 @@ app.whenReady().then(async () => {
     await shoot(prefs, 'preferences-' + pane);
   }
   prefs.destroy();
+
+  // Editor with real Retina captures: a small one opens at 100%, then
+  // zoom in, back to fit; a larger-than-window one opens fit-to-window
+  editorImage = prefsSample;
+  const editor = makeWindow('src/editor/editor.html', 1280, 820);
+  await new Promise((resolve) => editor.webContents.once('did-finish-load', resolve));
+  editor.showInactive();
+  editor.webContents.send('editor-image', prefsSample);
+  await shoot(editor, 'editor');
+  for (let i = 0; i < 3; i++) editor.webContents.send('editor-zoom', 'in');
+  await shoot(editor, 'editor-zoomed-in');
+  editor.webContents.send('editor-zoom', 'fit');
+  await shoot(editor, 'editor-fit');
+  editor.destroy();
+
+  editorImage = tourSample;
+  await surface('src/editor/editor.html', 1280, 820, 'editor-large', (win) => {
+    win.webContents.send('editor-image', tourSample);
+  });
 
   await surface('src/thumbnail/thumbnail.html', 280, 200, 'thumbnail', (win) => {
     win.webContents.send('set-image', SAMPLE_IMG, 3);

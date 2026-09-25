@@ -13,9 +13,14 @@ contextBridge.exposeInMainWorld('api', {
   getQueueCount: () => ipcRenderer.invoke('get-queue-count'),
 
   // Editor actions
-  saveToFile: (dataURL) => ipcRenderer.invoke('save-to-file', dataURL),
-  saveAs: (dataURL) => ipcRenderer.invoke('save-as', dataURL),
-  copyImageToClipboard: (dataURL) => ipcRenderer.invoke('copy-image-to-clipboard', dataURL),
+  saveToFile: (dataURL, scale) => ipcRenderer.invoke('save-to-file', dataURL, scale),
+  saveAs: (dataURL, scale) => ipcRenderer.invoke('save-as', dataURL, scale),
+  copyImageToClipboard: (dataURL, scale) => ipcRenderer.invoke('copy-image-to-clipboard', dataURL, scale),
+  getImageScale: (imagePath) => ipcRenderer.invoke('get-image-scale', imagePath),
+  onEditorZoom: (callback) => {
+    ipcRenderer.removeAllListeners('editor-zoom');
+    ipcRenderer.on('editor-zoom', (_, action) => callback(action));
+  },
   copyFilesToClipboard: (paths) => ipcRenderer.invoke('copy-files-to-clipboard', paths),
   copyTextToClipboard: (text) => ipcRenderer.invoke('copy-text-to-clipboard', text),
   closeEditor: () => ipcRenderer.invoke('close-editor'),

@@ -337,16 +337,27 @@ body {
    Canvas
    ============================================================ */
 
-#canvas-container {
+#canvas-stage {
   position: relative;
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  display: flex;
   background: var(--background);
   -webkit-app-region: no-drag;
 }
 
+/* Flex + margin:auto centers the canvas when it is smaller than the
+   view and still scrolls from the true edge when it is larger */
+#canvas-container {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow: auto;
+  padding: 24px;
+}
+
 #canvas-container .canvas-container {
+  flex: none;
   margin: auto;
   box-shadow: var(--shadow-lg);
 }
@@ -438,6 +449,50 @@ body {
   color: var(--muted-foreground);
 }
 
+/* Zoom controls */
+#zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 12px;
+  padding: 2px;
+  background: var(--input);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-full);
+}
+
+#zoom-controls .btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: var(--radius-full);
+}
+
+#zoom-controls #btn-zoom-fit {
+  width: auto;
+  padding: 0 10px;
+  font-size: var(--text-xs);
+}
+
+#zoom-level {
+  min-width: 52px;
+  height: 26px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  text-align: center;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: color var(--duration-quick) var(--ease-smooth-out);
+}
+
+#zoom-level:hover {
+  color: var(--foreground);
+}
+
 /* ============================================================
    Reduced motion
    ============================================================ */
@@ -445,5 +500,9 @@ body {
 @media (prefers-reduced-motion: reduce) {
   #options-bar {
     animation: none;
+  }
+
+  #zoom-level {
+    transition: none;
   }
 }
